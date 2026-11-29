@@ -124,8 +124,11 @@
     if (summary) {
       const dl = document.createElement("dl");
       const day = (t) => t ? new Date(t * 1000).toLocaleDateString() : "–";
-      const rows = [["Characters", (summary.characters || []).join(", ") || "–"], ["Mobs", summary.mobs],
-        ["Drops", summary.drops], ["Runs", summary.runs], ["Events", summary.events], ["Dates", `${day(summary.from)} – ${day(summary.to)}`]];
+      // The fields validate.py's summary has (the V+ page's mobs / drops / runs don't exist here)
+      const num = (n) => (typeof n === "number" ? n.toLocaleString() : "–");
+      const rows = [["Characters", (summary.characters || []).join(", ") || "–"], ["Kills", num(summary.kills)],
+        ["Corpses looted", num(summary.corpses)], ["Items looted", num(summary.items)], ["Boss fights", num(summary.bosses)],
+        ["Events", num(summary.events)], ["Dates", `${day(summary.from)} – ${day(summary.to)}`]];
       for (const [k, v] of rows) {
         const dt = document.createElement("dt"); dt.textContent = k;
         const dd = document.createElement("dd"); dd.textContent = String(v);

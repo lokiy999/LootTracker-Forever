@@ -15,3 +15,9 @@
 
 - Admin page links to the open items page (`/admin/todo/`, made by the Forever hub's `tools/todo.py`). Deployed; old
   page in `~/forever-backups/pages-2026-11-23/admin/`.
+
+## 2026-11-29
+
+- Upload page: the box after an upload showed "undefined" for Mobs, Drops and Runs (field names left from the V+ page).
+  It now shows what `validate.py`'s summary has: Kills, Corpses looted, Items looted, Boss fights, Events, Dates.
+  Deployed; old page in `~/forever-backups/pages-2026-11-29/upload/`.
