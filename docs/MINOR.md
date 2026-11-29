@@ -21,3 +21,6 @@
 - Upload page: the box after an upload showed "undefined" for Mobs, Drops and Runs (field names left from the V+ page).
   It now shows what `validate.py`'s summary has: Kills, Corpses looted, Items looted, Boss fights, Events, Dates.
   Deployed; old page in `~/forever-backups/pages-2026-11-29/upload/`.
+- Lokiy's browser showed the old upload page after the combat log change (Caddy sends no cache rule for
+  forever.lokiy.dev). `server/caddy_nocache.sh` + `.py` add `header ?Cache-Control "no-cache"` like the lokiy.dev
+  sites; waiting on Lokiy's sudo (TODO 7.7). `server/forever.caddy` now matches the live block (`import hardening`).

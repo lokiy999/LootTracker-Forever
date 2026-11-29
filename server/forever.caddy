@@ -8,6 +8,9 @@ forever.lokiy.dev {
         max_size 32MB
     }
     reverse_proxy /craft/api/* localhost:8768
+    import hardening
+    # pages are checked for a new version on every visit (the upload service sets its own header)
+    header ?Cache-Control "no-cache"
     basic_auth /admin* {
         lokiy @ADMIN_HASH@
     }

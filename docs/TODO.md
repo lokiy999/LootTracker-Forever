@@ -91,6 +91,9 @@ Background (research 2026-11-04):
 - [ ] 7.6 **(Lokiy)** Make the GitHub repo lokiy999/LootTracker-Forever private: it is public (found 2026-11-25),
       which goes against 7.2. GitHub → the repo's Settings → Change visibility. Not possible from the laptop;
       do it at home.
+- [ ] 7.7 **(Lokiy, sudo)** Browsers kept an old upload page (2026-11-29): run
+      `sudo bash ~/forever/server/caddy_nocache.sh` (adds `header ?Cache-Control "no-cache"` to forever.lokiy.dev,
+      backs up, validates, reloads). Tested on a copy of the Caddyfile: valid.
 - [x] 7.3 Link the Forever loot site from lokiy.dev, with V+ and Forever clearly separate. **Not wanted (Lokiy,
       2026-11-07): the site stays reachable by its address only.**
 - [x] 7.4 **(Lokiy)** First real uploads; check the site. First upload approved 2026-11-07 (Lokiy and Udolamin).
