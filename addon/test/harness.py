@@ -389,6 +389,48 @@ def collection_old_api():
     assert (fa.skill, fa.max, list(fa.known.values()), fa.unknown) == (60, 75, [3275, 3277], None), dict(fa)
 
 
+def combat_log():
+    """0.7.0: the combat log kept on outside instances, left to Chronicle Companion inside, a warning when it stays off."""
+    lua = runtime()
+    lua.execute('''issecretvalue = function() return false end
+      messages = {}
+      print = function(s) messages[#messages + 1] = s end
+      logging_on, stuck, in_inst, inst_kind, chronicle = false, false, false, "none", true
+      LoggingCombat = function(v) if v ~= nil and not stuck then logging_on = v end; return logging_on end
+      IsInInstance = function() return in_inst, inst_kind end
+      C_AddOns = {IsAddOnLoaded = function(n) return n == "ChronicleCompanionForever" and chronicle, true end}''')
+    load(lua, "../LootTrackerForever/LootTrackerForever.lua")
+    run, ev = lua.execute, lua.eval
+    warnings = lambda: sum(1 for m in ev("messages").values() if "combat log was off" in m)
+    run('fire("ADDON_LOADED", "LootTrackerForever"); fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD")')
+    assert ev("logging_on") is True  # switched on at login, outside an instance
+    run("run_timers(); run_timers()")
+    assert warnings() == 0
+    # Chronicle Companion (or anything) keeps it off outside: two checks in a row, then one warning, not more
+    run("logging_on, stuck = false, true; run_timers(); run_timers(); run_timers()")
+    assert warnings() == 1, list(ev("messages").values())
+    run("stuck = false; run_timers(); run_timers()")
+    assert ev("logging_on") is True
+    # in an instance with Chronicle Companion: LootTracker leaves it alone at first, then turns it on and warns
+    run('in_inst, inst_kind, logging_on = true, "party", false; fire("PLAYER_ENTERING_WORLD")')
+    assert ev("logging_on") is False
+    run("run_timers()")
+    assert ev("logging_on") is False and warnings() == 1
+    run("run_timers()")
+    assert ev("logging_on") is True and warnings() == 2
+    # in an instance without Chronicle Companion: LootTracker turns it on itself, no warning
+    run('chronicle, logging_on = false, false; fire("PLAYER_ENTERING_WORLD"); run_timers()')
+    assert ev("logging_on") is True and warnings() == 2
+    # battlegrounds: never switched on, never a warning
+    run('inst_kind, logging_on = "pvp", false; fire("PLAYER_ENTERING_WORLD"); run_timers(); run_timers(); run_timers()')
+    assert ev("logging_on") is False and warnings() == 2
+    # /ltf log: hands off, no warnings; again: back on
+    run('in_inst, inst_kind = false, "none"; SlashCmdList.LOOTTRACKERFOREVER("log"); fire("PLAYER_ENTERING_WORLD"); run_timers(); run_timers(); run_timers()')
+    assert ev("logging_on") is False and warnings() == 2 and ev("LootTrackerForeverDB.settings.log") is False
+    run('SlashCmdList.LOOTTRACKERFOREVER("log")')
+    assert ev("logging_on") is True and ev("LootTrackerForeverDB.settings.log") is True
+
+
 def probe():
     lua = runtime()
     lua.execute('LootProbeDB = {log = {{e = "old"}}}')
@@ -412,6 +454,7 @@ if __name__ == "__main__":
     secrets()
     collection()
     collection_old_api()
+    combat_log()
     probe()
-    print("ok: tracker, gathering, characters, secret values, collection, collection on the old API, probe")
+    print("ok: tracker, gathering, characters, secret values, collection, collection on the old API, combat log, probe")
     sys.exit(0)

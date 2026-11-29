@@ -118,13 +118,12 @@ Checked on Lokiy's 2026-11-28 log (28 MB, a dungeon evening):
 - Size: 25–35 MB per session, the upload cap is 32 MB (server.py and Caddy).
 
 Steps:
-- [ ] 8.1 Addon: combat logging always on (Lokiy). At login and after each loading screen, `LoggingCombat(true)`,
-      repeated a few times like Chronicle Companion does (Forever ignores it right after a loading screen). A
-      `/ltf log` toggle, on by default; the window shows whether it's logging.
-- [ ] 8.2 **(Lokiy)** Chronicle Companion turns logging *off* outside instances, so the two addons would undo each
-      other. Choose: disable Chronicle Companion (LootTracker keeps logging on everywhere, incl. Advanced Combat
-      Logging, which Chronicle's parser wants; Chronicle Sidekick keeps uploading the same files), or keep it and
-      have LootTracker log only outside instances.
+- [x] 8.1 Addon: combat logging always on (Lokiy). Addon 0.7.0 (2026-11-29): on at login and after each loading
+      screen, `/ltf log` toggle, the window's third line shows it. **Not run in game yet.**
+- [x] 8.2 **(Lokiy, 2026-11-29)** Keep Chronicle Companion; LootTracker logs outside instances (and in instances
+      when Chronicle Companion isn't loaded), and warns when logging stays off: red in the window, once in chat.
+- [ ] 8.2b **(Lokiy)** In game with 0.7.0: does the window say "Combat log on" in the open world and in a dungeon,
+      and does it stay on after leaving a dungeon (Chronicle Companion's "off")? Any red "Combat log OFF"?
 - [ ] 8.3 Upload page: accept a `WoWCombatLog*.txt`. The **browser** reads it on the PC (streamed, any size) and
       sends only mob deaths: time (local → UTC by the browser), NPC ID, name, full GUID, zone / instance from
       `ZONE_CHANGE`, and whether a `PARTY_KILL` came with it. Group members' names and everything else never leave

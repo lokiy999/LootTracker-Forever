@@ -4,7 +4,7 @@
 -- DRAFT: replayed against real LootProbe data, but this addon itself hasn't run in game yet (TODO 4.7).
 
 local ADDON = "LootTrackerForever"
-local VERSION = "0.6.1"
+local VERSION = "0.7.0"
 
 local issecret = issecretvalue or function() return false end
 
@@ -29,7 +29,8 @@ local touched, touchedAt = nil, -100  -- the last bag item clicked or used: what
 local disenchanted                    -- that item, once a disenchant cast finished
 local lastSpell, lastSpellAt = nil, -100
 local lastKill, lastKillTime
-local window, line1, line2
+local window, line1, line2, line3
+local logState           -- the combat log: "on", "off" (should be on but isn't), "skip" (not wanted here), nil (not checked yet)
 
 -- A secret value can't be stored or tested: nil means "couldn't read it"
 local function plain(v)
@@ -89,6 +90,19 @@ local function refresh()
 	line1:SetText(("Kills %d   Items %d   %s"):format(s.kills or 0, s.items, GetCoinTextureString and
 		GetCoinTextureString(s.copper) or (s.copper .. "c")))
 	line2:SetText(#db.events > 0 and ("%d events ready to upload"):format(#db.events) or "Nothing to upload yet")
+	if logState == "on" then
+		line3:SetText("Combat log on")
+		line3:SetTextColor(0.45, 0.8, 0.45)
+	elseif logState == "off" then
+		line3:SetText("Combat log OFF (see chat)")
+		line3:SetTextColor(1, 0.3, 0.3)
+	elseif logState == "skip" then
+		line3:SetText(db.settings.log == false and "Combat log: not managed (/ltf log)" or "Combat log: not in battlegrounds")
+		line3:SetTextColor(0.6, 0.6, 0.6)
+	else
+		line3:SetText("Combat log: checking...")
+		line3:SetTextColor(0.6, 0.6, 0.6)
+	end
 end
 
 -- One event per corpse / object. A window can hold several sources (area loot): each gets its own event.
@@ -516,7 +530,7 @@ end
 
 local function makeWindow()
 	window = CreateFrame("Frame", "LootTrackerForeverWindow", UIParent, "BackdropTemplate")
-	window:SetSize(250, 62)
+	window:SetSize(250, 76)
 	window:SetBackdrop({ bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
 		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
 		insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -539,6 +553,8 @@ local function makeWindow()
 	line1:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 	line2 = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	line2:SetPoint("TOPLEFT", line1, "BOTTOMLEFT", 0, -3)
+	line3 = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	line3:SetPoint("TOPLEFT", line2, "BOTTOMLEFT", 0, -3)
 	window:SetShown(not db.settings.hidden)
 	refresh()
 end
@@ -559,6 +575,81 @@ local function countStats()
 		end
 	end
 	return s
+end
+
+-- The combat log (TODO 8, Lokiy 2026-11-29): the game's own log file names every mob that died, dungeons included,
+-- which addons can't see. Outside instances LootTracker keeps it on. Inside, Chronicle Companion does, and it turns
+-- logging off again when you leave, so LootTracker's last retry comes after Chronicle's last one (30 s). Battlegrounds
+-- aren't logged. If logging stays off where it should be on, the window says so in red and chat says it once; in an
+-- instance LootTracker then turns it on itself.
+local LOG_RETRIES = { 1, 3, 6, 10, 15, 20, 30, 35, 45 }
+local LOG_CHECK = 30          -- seconds between checks
+local LOG_GRACE = 2           -- checks in a row it may be off before the warning (others may still be switching)
+local CHRONICLE = "ChronicleCompanionForever"
+local logToken, logOffChecks, logWarned = 0, 0, false
+
+local function addonLoaded(name)
+	local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+	if not f then return false end
+	local ok, loaded = pcall(f, name)
+	return ok and loaded == true
+end
+
+local function logging()
+	local ok, on = pcall(LoggingCombat)
+	return ok and plain(on) == true
+end
+
+-- wanted: should the log be on here; ours: does LootTracker switch it on (or leave that to Chronicle Companion)
+local function logWanted()
+	if db.settings.log == false then return false end
+	local inInstance, kind = IsInInstance()
+	if plain(kind) == "pvp" then return false end
+	return true, not (plain(inInstance) and addonLoaded(CHRONICLE))
+end
+
+local function logEnsure()
+	if not logging() then pcall(LoggingCombat, true) end
+end
+
+-- After a loading screen: switch it on (outside instances), repeated, since Forever ignores it right after loading
+local function logZone()
+	logToken = logToken + 1
+	local token = logToken
+	local function try()
+		if token ~= logToken then return end
+		local wanted, ours = logWanted()
+		if wanted and ours then logEnsure() end
+	end
+	try()
+	for _, delay in ipairs(LOG_RETRIES) do C_Timer.After(delay, try) end
+end
+
+local function logCheck()
+	local wanted, ours = logWanted()
+	if not wanted then
+		logState, logOffChecks = "skip", 0
+	elseif logging() then
+		logState, logOffChecks, logWarned = "on", 0, false
+	else
+		logOffChecks = logOffChecks + 1
+		if ours or logOffChecks >= LOG_GRACE then logEnsure() end
+		if logOffChecks >= LOG_GRACE then
+			logState = logging() and "on" or "off"
+			if not logWarned then
+				logWarned = true
+				print("|cffff5555LootTracker Forever: the combat log was off|r" ..
+					(logState == "on" and ", so it was turned back on." or " and can't be turned on.") ..
+					" Another addon (Chronicle Companion?) may be switching it. /ltf log turns this off.")
+			end
+		end
+	end
+	refresh()
+end
+
+local function logTick()
+	pcall(logCheck)
+	C_Timer.After(LOG_CHECK, logTick)
 end
 
 local function start()
@@ -586,6 +677,10 @@ local function start()
 	add({ type = "login", session = db.session })
 	-- Mounts, pets and gear may not be loaded at PLAYER_LOGIN yet
 	for _, what in ipairs({ "mounts", "pets", "worn", "transmog" }) do snapLater(what, 5) end
+	if LoggingCombat and IsInInstance and C_Timer and C_Timer.After then
+		pcall(logZone)
+		C_Timer.After(LOG_CHECK, logTick)
+	end
 end
 
 local frame = CreateFrame("Frame")
@@ -609,6 +704,9 @@ local HANDLERS = {
 	TRANSMOG_COLLECTION_UPDATED = function() snapLater("transmog", 5) end,
 	TRADE_SKILL_SHOW = function() snapLater("recipes", 1) end,
 	TRADE_SKILL_LIST_UPDATE = function() snapLater("recipes", 2) end,
+	-- the combat log, after each loading screen
+	PLAYER_ENTERING_WORLD = function() if LoggingCombat and IsInInstance then logZone() end end,
+	ZONE_CHANGED_NEW_AREA = function() if LoggingCombat and IsInInstance then logZone() end end,
 }
 -- Events Forever may not have: registering an unknown event raises, so these are tried one by one
 local OPTIONAL = { NEW_MOUNT_ADDED = true, NEW_PET_ADDED = true, COMPANION_LEARNED = true, PLAYER_EQUIPMENT_CHANGED = true,
@@ -639,6 +737,13 @@ SlashCmdList.LOOTTRACKERFOREVER = function(msg)
 		print("LootTracker Forever: data cleared for every character. Only do this after your upload is safe.")
 	elseif msg == "reset" then
 		print("LootTracker Forever: this deletes everything not uploaded yet, on every character. Type /ltf reset confirm to do it.")
+	elseif msg == "log" then
+		db.settings.log = db.settings.log == false
+		logOffChecks, logWarned = 0, false
+		print(db.settings.log and "LootTracker Forever: keeps the combat log on (not in battlegrounds)." or
+			"LootTracker Forever: no longer touches the combat log, and won't warn about it. /ltf log turns it back on.")
+		if db.settings.log and LoggingCombat and IsInInstance then logZone() end
+		pcall(logCheck)
 	else
 		db.settings.hidden = window:IsShown()
 		window:SetShown(not db.settings.hidden)

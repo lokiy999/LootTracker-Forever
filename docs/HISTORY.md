@@ -340,3 +340,19 @@ for auction sales) and "Received", and a batch's "if the rest sells" uses the li
 - TSM, What to craft and Batches show when each character's TSM data was saved, with a warning past a day.
 - Tighter layout on phone screens; header text says prices are saved on the server once signed in.
 - `docs/TODO.md` 7.6: make the GitHub repo private (Lokiy, at home).
+
+## 2026-11-29: Addon 0.7.0, combat log kept on, with a warning when it's off
+
+Plan: `docs/TODO.md` step 8 (the game's combat log file names every mob that died, dungeons included; Chronicle Forever
+works that way). Lokiy: combat logging always on at login, keep Chronicle Companion, and a warning if they clash.
+- `addon/LootTrackerForever/` 0.7.0: after login and each loading screen (`PLAYER_ENTERING_WORLD`,
+  `ZONE_CHANGED_NEW_AREA`) `LoggingCombat(true)`, only when it's off, repeated up to 45 s (Forever ignores it right
+  after loading; Chronicle Companion switches it off on leaving an instance and retries until 30 s). Inside
+  instances it's left to Chronicle Companion when that's loaded. Battlegrounds aren't logged. Every 30 s a check:
+  off twice in a row where it should be on → turned on, the window's new third line says "Combat log OFF (see chat)"
+  in red when it can't, and chat warns once. `/ltf log` turns all of it off (`settings.log = false`) and back on.
+- `addon/test/harness.py` `combat_log`: on at login, a clash outside (one warning), an instance with and without
+  Chronicle Companion, a battleground, `/ltf log`.
+- Installed in Lokiy's game folder (it had 0.5.1 from 11-08: 0.6.0 / 0.6.1, the collection snapshot, come with it;
+  0.5.1 kept in the Forever hub's `logs\addon-backup-0.5.1-2026-11-29\`) and as the /admin zip (0.6.0 zip in
+  `~/forever-backups/zips/`). Not run in game yet (TODO 8.2b).
