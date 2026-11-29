@@ -420,3 +420,13 @@ no killer, someone else's killing blow), and Lokiy wants looted corpses to count
   Checked with Lokiy's real file on a throwaway copy of the service through an SSH tunnel: 122 market values, 967
   lowest buyouts, "AH" labels on All recipes. Deployed: page (live copy in `~/forever-backups/craft-index.html.bak-2026-11-29`),
   service restarted by its PID.
+
+## 2026-11-29: Crafting calculator: cooldown reagents at their price, not their craft cost
+- Lokiy: Mooncloth showed as 1g 51s "craft" in recipes that need six of it, while it sells for 66g 69s. A recipe with
+  a cooldown (Mooncloth: 3.96 days; 14 recipes, mostly transmutes) can't make the reagents at that price, and each
+  one could be sold instead. `site/craft/` `catUnit` (All recipes, What to craft, Skill-up): a reagent from a cooldown
+  recipe counts at its buy price whenever it has one; crafting only when nothing else prices it. Mooncloth Circlet
+  (6 Mooncloth): cost 14g -> 405g 93s, profit -249g instead of +141g. The calculator tab was right already (Mooncloth
+  is a product there, not a craftable reagent).
+- Checked on a throwaway copy of the service with the live database; page deployed (live copy in
+  `~/forever-backups/craft-index.html.bak-2026-11-29b`).

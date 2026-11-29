@@ -985,11 +985,13 @@ function catSell(id) {
   if (wh) return { price: wh, src: "Wowhead" };
   return null;
 }
-// Cost of one reagent: buying, or crafting it from bought reagents when that is cheaper (or the only way)
+// Cost of one reagent: buying, or crafting it from bought reagents when that is cheaper (or the only way). A reagent
+// from a recipe with a cooldown (Mooncloth: one every 4 days) counts at its buy price whenever it has one: a recipe
+// needing six can't be made at the craft cost, and each one could be sold instead (Lokiy, 2026-11-29)
 function catUnit(id, depth = 0) {
   const buy = catBuy(id), rec = depth < 1 ? C.data.byItem[id] : null;
   let craft = null;
-  if (rec && buy?.src !== "Vendor") {
+  if (rec && buy?.src !== "Vendor" && !(rec.cooldown && buy)) {
     const c = catCost(rec, depth + 1);
     if (!c.missing.length) craft = { cost: c.each, src: "Craft", rough: c.rough };
   }
@@ -1068,7 +1070,8 @@ function catalogView() {
       know in game matched it. Prices, best first: vendor, your price (Prices tab, or type one in a recipe), CraftProfit's
       AH price (market value, else lowest buyout, with the scan's age; upload on the TSM tab), your latest TSM purchase or
       sale (last ${TSM_DAYS} days), then Wowhead's average AH price, marked ≈ because it isn't this realm's price today.
-      Reagents you can craft count as crafted when that's cheaper. Profit = price × 0.95 − cost.</p>`;
+      Reagents you can craft count as crafted when that's cheaper, except ones with a cooldown (like Mooncloth): those
+      count at their price. Profit = price × 0.95 − cost.</p>`;
 }
 // p: the price object (CraftProfit's carries its scan time and kind, shown as "AH 2d")
 function srcTag(src, p) {
