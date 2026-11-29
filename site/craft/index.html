@@ -572,6 +572,42 @@ async function uploadTSM() {
   T.busy = false; render();
 }
 
+// CraftProfit.lua (the CraftProfit addon's save file): auction prices from its AH scans, kept on the server
+async function uploadCraftProfit() {
+  const file = document.getElementById("cpFile").files[0];
+  if (!file) { T.cpMsg = { err: "Choose your CraftProfit.lua first." }; return render(); }
+  T.cpBusy = true; T.cpMsg = null; render();
+  try {
+    const r = await fetch("/craft/api/tsm/craftprofit", { method: "POST", body: file });
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 401) throw new Error("Sign in with the admin password first (reload the page if the box didn't appear).");
+    if (!r.ok) throw new Error(body.error || `The server answered ${r.status}.`);
+    T.cpMsg = { ok: `${body.items} prices from the ${body.market} Auction House (scanned ${when(body.lastScan)}): `
+      + `${body.marketValue} market values, ${body.lowestBuyout} lowest buyouts; ${body.updated} newer than what was here.`
+      + (body.other.length ? ` Not used: ${body.other.join(", ")} (only the Auction House scanned last is taken).` : "") };
+    await loadTSM();
+  } catch (e) { T.cpMsg = { err: e.message }; }
+  T.cpBusy = false; render();
+}
+// "3h", "2d": how long ago a unix time was
+function ago(t) {
+  const s = Date.now() / 1000 - t;
+  return s < 3600 ? `${Math.max(1, Math.round(s / 60))}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`;
+}
+// CraftProfit's price for an item (market value, else lowest buyout), when scanned within TSM_DAYS
+function cpPrice(id) {
+  const p = T.data?.craftprofit?.prices?.[id];
+  if (!p || Date.now() / 1000 - p[3] > TSM_DAYS * 86400) return null;
+  return { price: p[0], kind: p[1], time: p[3] };
+}
+function cpAge() {
+  const c = T.data?.craftprofit;
+  if (!c) return '<p class="small" style="margin:6px 2px">No CraftProfit prices yet.</p>';
+  const old = Date.now() / 1000 - c.lastScan > 86400;
+  return `<p class="${old ? "warn" : "small"}" style="margin:6px 2px">${Object.keys(c.prices).length} CraftProfit prices from the
+    ${esc(c.market)} Auction House, last full scan ${when(c.lastScan)} (${ago(c.lastScan)} ago).${old ? " More than a day old: scan again with CraftProfit and upload." : ""}</p>`;
+}
+
 function tsmRows(kind) {
   const days = PERIODS[T.period][1], since = isFinite(days) ? Date.now() / 1000 - days * 86400 : 0, q = T.q.trim().toLowerCase();
   return (T.data.ledger[kind] || []).filter((r) => r.time >= since && (!q || (kind === "expense" || kind === "income"
@@ -602,6 +638,16 @@ function tsmView() {
       ${dataAge(false)}
       ${T.msg?.err ? `<p class="err">${esc(T.msg.err)}</p>` : ""}${T.msg?.ok ? `<p class="ok">${esc(T.msg.ok)}</p>` : ""}
       ${T.msg?.diffs?.length ? `<p class="warn">The game's recipes differ from the database: ${T.msg.diffs.map(esc).join("; ")}.</p>` : ""}
+    </div>
+    <div class="card pad">
+      <h2 style="margin-top:0">Upload CraftProfit prices</h2>
+      <div class="row"><input type="file" id="cpFile" accept=".lua"> <button class="btn primary" data-act="cpupload"${T.cpBusy ? " disabled" : ""}>${T.cpBusy ? "Uploading…" : "Upload"}</button></div>
+      <p class="small" style="margin:8px 2px 0">Auction prices for every item: run <b>CraftProfit Scan</b> at the Auction House,
+        log out, then pick <code>World of Warcraft\\_forever_\\WTF\\Account\\&lt;account&gt;\\SavedVariables\\CraftProfit.lua</code>.
+        Only the prices are kept (market value where CraftProfit has one, else the lowest buyout); TSM stays the source
+        for your sales, posts and gold.</p>
+      ${T.data ? cpAge() : ""}
+      ${T.cpMsg?.err ? `<p class="err">${esc(T.cpMsg.err)}</p>` : ""}${T.cpMsg?.ok ? `<p class="ok">${esc(T.cpMsg.ok)}</p>` : ""}
     </div>`;
   if (T.loading && !T.data) return head + '<div class="empty">Loading TSM data…</div>';
   if (T.error === "signin") return head + `<div class="card empty">The TSM data is behind the admin password.
@@ -872,9 +918,10 @@ function foundView() {
 
 // ---------- all recipes (the recipe database) ----------
 // Every Tailoring, Enchanting and Alchemy recipe from /craft/api/catalog (Wowhead Forever). Prices, best first:
-//   buying a reagent: vendor price, then your price (Prices tab or typed here), your latest TSM purchase (30 days),
-//     Wowhead's average AH price; crafting it instead (one level deep) when that is cheaper
-//   selling: your price, your latest TSM sale (30 days, listing price), Wowhead's average AH price
+//   buying a reagent: vendor price, then your price (Prices tab or typed here), CraftProfit's AH price (market value,
+//     else lowest buyout; scanned within 30 days), your latest TSM purchase (30 days), Wowhead's average AH price;
+//     crafting it instead (one level deep) when that is cheaper
+//   selling: your price, CraftProfit's AH price, your latest TSM sale (30 days, listing price), Wowhead's average
 const C = { data: null, loading: false, error: null, prof: "Tailoring", q: "", known: false, priced: true, sourced: true,
   sort: "profit", open: null, limit: 150 };
 const TSM_DAYS = 30;
@@ -922,16 +969,18 @@ function catVendor(id) {
   return T.data?.vendor?.[id] ?? C.data.vendor[id] ?? null;
 }
 function catBuy(id) {
-  const v = catVendor(id), mine = yourPrice(id), t = tsmLatest().buy[id], wh = C.data.items[id]?.[2];
+  const v = catVendor(id), mine = yourPrice(id), cp = cpPrice(id), t = tsmLatest().buy[id], wh = C.data.items[id]?.[2];
   if (v != null) return { cost: v, src: "Vendor" };
   if (mine != null) return { cost: mine, src: "AH" };
+  if (cp) return { cost: cp.price, src: "CP", at: cp.time, kind: cp.kind };
   if (t) return { cost: t.price, src: "TSM" };
   if (wh) return { cost: wh, src: "Wowhead" };
   return null;
 }
 function catSell(id) {
-  const mine = yourPrice(id), t = tsmLatest().sale[id], wh = C.data.items[id]?.[2];
+  const mine = yourPrice(id), cp = cpPrice(id), t = tsmLatest().sale[id], wh = C.data.items[id]?.[2];
   if (mine != null) return { price: mine, src: "AH" };
+  if (cp) return { price: cp.price, src: "CP", at: cp.time, kind: cp.kind };
   if (t) return { price: t.price, src: "TSM" };
   if (wh) return { price: wh, src: "Wowhead" };
   return null;
@@ -995,7 +1044,7 @@ function catalogView() {
         ${C.prof === "all" ? `<div class="small">${esc(r.profession)}</div>` : ""}</td>
       <td class="num">${skillCell(r)}</td><td class="small">${esc(learnFrom(r))}</td>
       <td class="num">${gcell(s.c.each)}</td>
-      <td class="num">${r.item ? (s.sell ? `${gcell(s.sell.price)} ${srcTag(s.sell.src)}` : "–") : '<span class="small">enchant</span>'}</td>
+      <td class="num">${r.item ? (s.sell ? `${gcell(s.sell.price)} ${srcTag(s.sell.src, s.sell)}` : "–") : '<span class="small">enchant</span>'}</td>
       <td class="num">${s.profit == null ? "–" : signed(s.profit)}${s.margin != null ? ` <span class="small">${(s.margin * 100).toFixed(0)}%</span>` : ""}</td></tr>
       ${isOpen ? `<tr class="detail"><td colspan="6">${catDetail(r, s)}</td></tr>` : ""}`;
   }).join("");
@@ -1016,18 +1065,24 @@ function catalogView() {
       <tbody>${body || '<tr><td colspan="6" class="empty">No recipes match.</td></tr>'}</tbody></table></div>
     ${total > C.limit ? `<div class="toolbar"><button class="btn" data-act="catmore">Show all ${total}</button></div>` : ""}
     <p class="note">Amounts come from Wowhead Forever (fetched ${esc(C.data.fetched || "?")}); every recipe your characters
-      know in game matched it. Prices, best first: vendor, your price (Prices tab, or type one in a recipe), your latest TSM
-      purchase or sale (last ${TSM_DAYS} days), then Wowhead's average AH price, marked ≈ because it isn't this realm's
-      price today. Reagents you can craft count as crafted when that's cheaper. Profit = price × 0.95 − cost.</p>`;
+      know in game matched it. Prices, best first: vendor, your price (Prices tab, or type one in a recipe), CraftProfit's
+      AH price (market value, else lowest buyout, with the scan's age; upload on the TSM tab), your latest TSM purchase or
+      sale (last ${TSM_DAYS} days), then Wowhead's average AH price, marked ≈ because it isn't this realm's price today.
+      Reagents you can craft count as crafted when that's cheaper. Profit = price × 0.95 − cost.</p>`;
 }
-function srcTag(src) {
+// p: the price object (CraftProfit's carries its scan time and kind, shown as "AH 2d")
+function srcTag(src, p) {
+  if (src === "CP" && p?.at) {
+    const what = p.kind === "mv" ? "market value (cheapest 20% of listings)" : "lowest buyout";
+    return `<span class="pill ah" title="CraftProfit AH scan: ${what}, scanned ${when(p.at)}">AH ${ago(p.at)}</span>`;
+  }
   return { AH: '<span class="pill ah" title="Your price">yours</span>', TSM: '<span class="pill craft" title="Your latest TSM sale or purchase">TSM</span>',
     Wowhead: '<span class="pill" title="Wowhead average AH price">≈ Wowhead</span>', Vendor: '<span class="pill vendor">vendor</span>',
     Craft: '<span class="pill craft">craft</span>', none: '<span class="pill">no price</span>' }[src] || "";
 }
 function catDetail(r, s) {
   const lines = s.c.lines.map((l) => `<tr><td>${catLink(l.id)}</td><td class="num">${l.q}</td>
-      <td class="num">${gcell(l.u.cost)}</td><td>${srcTag(l.u.src)}</td>
+      <td class="num">${gcell(l.u.cost)}</td><td>${srcTag(l.u.src, l.u)}</td>
       <td class="num"><input class="gin" type="text" value="${yourPrice(l.id) == null ? "" : fmt(yourPrice(l.id))}" placeholder="your price" data-ah="${l.id}" aria-label="Your price for ${esc(catName(l.id))}"></td>
       <td class="num">${gcell(l.q * l.u.cost)}</td></tr>`).join("");
   const facts = [esc(r.profession), r.learn ? `learn at ${r.learn}` : "", r.makes > 1 ? `makes ${r.makes}` : "",
@@ -1061,8 +1116,9 @@ function setPrice(kind, id, v, at = new Date().toISOString(), src = null) {
   if (old.price !== v) S.history.push({ id: +id, kind, from: old.price, fromAt: old.at, to: v, at, ...(src ? { src } : {}) });
 }
 
-// TSM prices newer than the one saved here replace it (the old one goes to the history): your latest AH purchase
-// (price each), auction sale (the listing price: TSM saves it after the 5% cut) or auction post (buyout each)
+// Uploaded prices newer than the one saved here replace it (the old one goes to the history): your latest AH purchase
+// (price each), auction sale (the listing price: TSM saves it after the 5% cut) or auction post (buyout each), or
+// CraftProfit's AH scan (market value, else lowest buyout)
 function applyTSMPrices() {
   if (!T.data) return 0;
   const latest = {};
@@ -1072,6 +1128,8 @@ function applyTSMPrices() {
   for (const r of T.data.ledger.buys || []) if (r.source === "Auction") take(itemId(r.itemString), r.price, r.time, "TSM purchase");
   for (const r of T.data.ledger.sales || []) if (r.source === "Auction") take(itemId(r.itemString), listedAt(r), r.time, "TSM sale");
   for (const r of T.data.postings || []) take(r.item, r.price, r.time, "TSM post");
+  for (const [id, p] of Object.entries(T.data.craftprofit?.prices || {}))
+    take(+id, p[0], p[3], p[1] === "mv" ? "CraftProfit market value" : "CraftProfit lowest buyout");
   const ids = new Set([...Object.keys(ITEMS).filter((id) => ITEMS[id].group !== "Vendor"), ...Object.keys(S.prices)]);
   let changed = 0;
   for (const id of ids) {
@@ -1094,7 +1152,7 @@ function shift(h) {
 }
 let histOpen = null, histAll = false;
 function historyRows(list) {
-  return list.map((h) => `<tr><td class="small">${whenAt(h.at)}</td><td>${itemLink(h.id)}${h.kind === "vendor" ? ' <span class="pill vendor">vendor</span>' : ""}${h.src ? ` <span class="pill craft" title="Set by a TSM upload; the time is when it happened in game">${esc(h.src)}</span>` : ""}</td>
+  return list.map((h) => `<tr><td class="small">${whenAt(h.at)}</td><td>${itemLink(h.id)}${h.kind === "vendor" ? ' <span class="pill vendor">vendor</span>' : ""}${h.src ? ` <span class="pill craft" title="Set by an upload (TSM or CraftProfit); the time is when it happened in game">${esc(h.src)}</span>` : ""}</td>
     <td class="num">${gcell(h.from)}${h.fromAt ? `<div class="small">${whenAt(h.fromAt)}</div>` : ""}</td>
     <td class="num">${gcell(h.to)}</td><td class="num">${shift(h)}</td></tr>`).join("");
 }
@@ -1144,7 +1202,7 @@ function planView() {
   const untested = rows.filter((r) => r.n === 0 && r.s.profit > 0 && !r.s.c.missing.length).sort((a, b) => b.s.profit - a.s.profit).slice(0, 15);
   const rough = (r) => r.s.c.rough || r.s.sell?.src === "Wowhead" ? ' <span class="small" title="Uses Wowhead\'s average AH price somewhere">≈</span>' : "";
   const line = (r, extra) => `<tr><td>${catLink(r.id)}${rough(r)}<div class="small">${esc(r.rec.profession)}${r.rec.makes > 1 ? ` · makes ${r.rec.makes}` : ""}</div></td>
-      <td class="num">${signed(r.s.profit)}<div class="small">sells ${fmt(r.s.sell?.price)} ${srcTag(r.s.sell?.src)}</div></td>${extra}</tr>`;
+      <td class="num">${signed(r.s.profit)}<div class="small">sells ${fmt(r.s.sell?.price)} ${srcTag(r.s.sell?.src, r.s.sell)}</div></td>${extra}</tr>`;
   const sellTable = selling.length ? `<div class="card"><table><thead><tr><th>Item</th><th class="num">Profit each</th>
       <th class="num">Sold (${SALE_DAYS} days)</th><th class="num">Sell-through</th><th class="num">On AH · in bags</th>
       <th class="num">Make now</th><th class="num">Profit a day</th></tr></thead><tbody>${selling.map((r) => line(r, `
@@ -1226,7 +1284,7 @@ function skillView() {
         <div class="small">${esc(learnFrom(st.r))}${knownSpells().has(st.r.spell) ? ' · <span class="pill craft">known</span>' : ""}</div></td>
       <td class="num">~${st.n}</td><td class="num">${gcell(st.c.total)}</td><td class="num">${gcell(st.cost)}</td></tr>`).join("");
   const mats = Object.entries(plan.mats).sort((a, b) => b[1].q * b[1].u.cost - a[1].q * a[1].u.cost).map(([id, m]) => `<tr><td>${catLink(id)}</td>
-      <td class="num">${m.q}</td><td class="num">${gcell(m.u.cost)} ${srcTag(m.u.src)}</td><td class="num">${gcell(m.q * m.u.cost)}</td></tr>`).join("");
+      <td class="num">${m.q}</td><td class="num">${gcell(m.u.cost)} ${srcTag(m.u.src, m.u)}</td><td class="num">${gcell(m.q * m.u.cost)}</td></tr>`).join("");
   const gaps = plan.gaps.length ? `<p class="warn">No priced recipe for skill ${plan.gaps.length > 6 ? `${plan.gaps[0]}–${plan.gaps[plan.gaps.length - 1]} (${plan.gaps.length} points)` : plan.gaps.join(", ")}: allow more recipe sources or add prices.</p>` : "";
   return `<div class="toolbar">
       <select data-skill="prof" aria-label="Profession">${["Tailoring", "Enchanting", "Alchemy"].map((x) => `<option${K.prof === x ? " selected" : ""}>${x}</option>`).join("")}</select>
@@ -1329,6 +1387,7 @@ view.addEventListener("click", (e) => {
     S.sales.push({ id: uid(), created: Date.now(), recipe, date: document.getElementById("sDate").value || today(), qty, price });
     save(); render();
   } else if (d.act === "tsmupload") uploadTSM();
+  else if (d.act === "cpupload") uploadCraftProfit();
   else if (d.act === "tsmload") loadTSM();
   else if (d.act === "catload") { loadCatalog(); render(); }
   else if (d.act === "catmore") { C.limit = Infinity; render(); }

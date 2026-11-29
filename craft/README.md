@@ -1,6 +1,6 @@
 # craft/
 
-The crafting calculator's service: the recipe database and Lokiy's TSM data, for forever.lokiy.dev/craft/
+The crafting calculator's service: the recipe database, Lokiy's TSM data and CraftProfit's auction prices, for forever.lokiy.dev/craft/
 (the page is `site/craft/index.html`).
 
 | | |
@@ -45,4 +45,21 @@ characters' gold and TSM's recipe list. Each ledger row is stored once with the 
 so uploads from several computers combine without double counting. `GET /craft/api/tsm` returns it all for the
 page's TSM tab.
 
-A code change to `server.py` or `tsm.py` needs `sudo systemctl restart forever-craft`.
+## CraftProfit uploads (auction prices)
+
+`POST /craft/api/tsm/craftprofit` with `CraftProfit.lua` from the same SavedVariables folder: the save file of the
+third-party addon CraftProfit (Vystery), whose AH scan sees every listing. `craftprofit.py` reads it as data and
+takes **only prices** from the Auction House scanned last (`realms["Normal-Horde"]`): per item its market value
+(cheapest 20% of listings), unless that is more than a day older than its lowest buyout (CraftProfit refreshes market
+values only in its depth scan), else the lowest buyout; each with its scan time. A price replaces the stored one only
+when it is at least as new (`cp_prices`); uploads are listed in `cp_uploads` and kept gzipped in `uploads/`.
+Character names, known recipes and the shopping list in the file are never stored or sent to the page.
+`GET /craft/api/tsm` returns the prices under `craftprofit`. The page puts them after vendor and your own prices and
+before TSM and Wowhead, labelled "AH <age>", and an upload sets a calculator price when it is newer (price history).
+
+CraftProfit writes the file packed (base 36, `packed = 2`, see `craftprofit.py`). A CraftProfit update can change
+that: a newer `packed` version or more than 2% entries in an unknown form refuse the upload with a message, and
+nothing is stored. Then update `craftprofit.py` from CraftProfit's `Core.lua` (`PackDB` / `UnpackDB`).
+
+A code change to `server.py`, `tsm.py` or `craftprofit.py` needs a restart: `sudo systemctl restart forever-craft`,
+or without sudo kill the service's main PID (it runs as lokiy with `Restart=always`, so systemd starts it again).

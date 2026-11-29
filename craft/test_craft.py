@@ -51,6 +51,28 @@ TSMItemInfoDB = {{ }}
 """.encode()
 
 
+def b36(n):
+    s = ""
+    while n:
+        n, d = divmod(n, 36)
+        s = "0123456789abcdefghijklmnopqrstuvwxyz"[d] + s
+    return s or "0"
+
+
+def cp_file(saved, prices, mv, packed=2, last_scan=None, extra=""):
+    """A made-up CraftProfit.lua in its packed form: prices / mv = {item: (copper, qty, minutes before saving)}."""
+    enc = lambda d: ";".join(".".join(b36(x) for x in (i, *v)) for i, v in d.items())
+    return f"""
+CraftProfitDB = {{
+["packed"] = {packed}, ["packedAt"] = {saved}, ["version"] = 1,
+["learned"] = {{ ["Secretname-Unknown"] = "1sp,2g2" }},
+["shopping"] = {{ [18405] = {{ ["n"] = 3, ["name"] = "Runecloth Bag" }} }},
+["realms"] = {{ ["Normal-Horde"] = {{ ["lastScan"] = {last_scan or saved - 600},
+  ["prices"] = {{ "{enc(prices)}{extra}" }}, ["mv"] = {{ "{enc(mv)}" }}, ["history"] = {{ }} }} }},
+}}
+""".encode()
+
+
 def call(path, body=None, headers=None):
     req = urllib.request.Request(BASE + path, data=body, headers=headers or {}, method="POST" if body is not None else "GET")
     try:
@@ -145,8 +167,47 @@ def main():
         assert status == 400 and "TradeSkillMaster" in err["error"], err
         status, err = call("/craft/api/tsm/upload", b"not lua at all {{{")
         assert status == 400, err
+
+        # CraftProfit.lua: market value where there is one, else the lowest buyout, each with its scan time
+        status, t = call("/craft/api/tsm")
+        assert t["craftprofit"] is None, t["craftprofit"]
+        saved = 1795900000
+        # 7064: its market value is two days older than today's buyout, so the buyout counts
+        cp = cp_file(saved, prices={14047: (520, 300, 60), 4338: (480, 90, 10), 7064: (4499, 5, 0)},
+                     mv={14047: (498, 1000, 120), 7064: (24999, 10, 3000)})
+        status, up = call("/craft/api/tsm/craftprofit", cp)
+        assert status == 200, up
+        assert (up["market"], up["items"], up["marketValue"], up["lowestBuyout"], up["updated"]) == ("Normal-Horde", 3, 1, 2, 3), up
+        status, t = call("/craft/api/tsm")
+        c = t["craftprofit"]
+        assert c["market"] == "Normal-Horde" and c["lastScan"] == saved - 600, c
+        assert c["prices"]["14047"] == [498, "mv", 1000, saved - 120 * 60], c["prices"]
+        assert c["prices"]["4338"] == [480, "min", 90, saved - 10 * 60], c["prices"]
+        assert c["prices"]["7064"] == [4499, "min", 5, saved], c["prices"]
+        assert "Secretname" not in json.dumps(t) and "Runecloth Bag" not in json.dumps(c), "names or the shopping list leaked"
+        # an older file (another computer) doesn't undo a newer scan; a newer one updates
+        status, up = call("/craft/api/tsm/craftprofit", cp_file(saved - 86400, {4338: (999, 1, 0)}, {}))
+        assert status == 200 and up["updated"] == 0, up
+        status, up = call("/craft/api/tsm/craftprofit", cp_file(saved + 3600, {4338: (470, 80, 0)}, {}))
+        assert up["updated"] == 1, up
+        status, t = call("/craft/api/tsm")
+        assert t["craftprofit"]["prices"]["4338"][0] == 470 and len(t["craftprofit"]["uploads"]) == 3, t["craftprofit"]
+        # refused, with a message that says why, and nothing stored: a newer format, unknown entries, the wrong file
+        status, err = call("/craft/api/tsm/craftprofit", cp_file(saved + 7200, {4338: (1, 1, 0)}, {}, packed=3))
+        assert status == 400 and "newer form" in err["error"], err
+        status, err = call("/craft/api/tsm/craftprofit", cp_file(saved + 7200, {4338: (1, 1, 0)}, {}, extra=";zz-9-x;q:w"))
+        assert status == 400 and "form this reader knows" in err["error"], err
+        status, err = call("/craft/api/tsm/craftprofit", first)
+        assert status == 400 and "TradeSkillMaster.lua" in err["error"], err
+        status, err = call("/craft/api/tsm/craftprofit", b'CraftProfitDB = { ["packed"] = 2, ["packedAt"] = 1, ["realms"] = { } }')
+        assert status == 400 and "no auction prices" in err["error"], err
+        status, err = call("/craft/api/tsm/craftprofit", cp, {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})
+        assert status == 403, err
+        status, t = call("/craft/api/tsm")
+        assert t["craftprofit"]["prices"]["4338"][0] == 470 and len(t["craftprofit"]["uploads"]) == 3, t["craftprofit"]
         print("ok: recipes, merge, repeat upload, overlapping upload, recipe check, inventory and its save time, "
-              "TSM recipes, vendor prices and auction posts, profession levels, saved page state, refused uploads")
+              "TSM recipes, vendor prices and auction posts, profession levels, saved page state, refused uploads, "
+              "CraftProfit prices (market value / lowest buyout, newer wins, refused formats, no names)")
     finally:
         proc.terminate()
         proc.wait()

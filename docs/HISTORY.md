@@ -398,3 +398,25 @@ no killer, someone else's killing blow), and Lokiy wants looted corpses to count
 - Tests: harness `combat_log` (10 s checks, a fight blocking it, then on after the fight, the record) and new
   `looted_kills`; `test_flow.py` (Tester: 8 kills). Installed in Lokiy's game folder, /admin zip (0.7.0 zip in
   `~/forever-backups/zips/`), site rebuilt.
+
+## 2026-11-29: Crafting calculator: auction prices from CraftProfit
+- Lokiy's go-ahead (via the Forever chats): take auction prices from CraftProfit's save file, keep TSM's for sales,
+  posts and gold. TSM only knows Lokiy's own trades; CraftProfit's AH scan has every listed item (1,089 on 29 Nov).
+- `craft/craftprofit.py`: reads `CraftProfit.lua` as data, unpacking CraftProfit's packed form (base 36, `packed = 2`;
+  mirrors its `Core.lua` UnpackDB), only the prices of the Auction House scanned last. Per item: market value unless
+  it is more than a day older than the lowest buyout, else the lowest buyout, with its scan time (in Lokiy's file 381
+  of 503 market values were 2-4 days older than the buyout: CraftProfit only refreshes them in its depth scan). A newer
+  `packed` version or over 2% unknown entries refuse the upload with a message, so a CraftProfit update can't turn into
+  wrong prices. Names, known recipes and the shopping list are never kept.
+- `craft/server.py`: `POST /craft/api/tsm/craftprofit` (behind the admin password through the existing
+  `/craft/api/tsm*` rule: no Caddy change), tables `cp_prices` (newer price wins) and `cp_uploads`, file kept in
+  `uploads/`; `GET /craft/api/tsm` returns the prices under `craftprofit`. The upload code is shared with the TSM one.
+- `site/craft/`: a "Upload CraftProfit prices" box on the TSM tab with the scan's age. All recipes (and What to
+  craft, Skill-up): CraftProfit's price after vendor and your own prices, before TSM and Wowhead, labelled "AH <age>"
+  (hover: market value or lowest buyout, when scanned). An upload sets a calculator price when it is newer than the
+  saved one, into the price history ("CraftProfit market value" / "lowest buyout"), like TSM uploads.
+- Tests: `craft/test_craft.py` (a made-up packed file: market value vs a stale one, newer wins, an older file changes
+  nothing, refused: newer format, unknown entries, the TSM file, no prices, another website; no names in the answer).
+  Checked with Lokiy's real file on a throwaway copy of the service through an SSH tunnel: 122 market values, 967
+  lowest buyouts, "AH" labels on All recipes. Deployed: page (live copy in `~/forever-backups/craft-index.html.bak-2026-11-29`),
+  service restarted by its PID.

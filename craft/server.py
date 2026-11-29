@@ -7,6 +7,9 @@ Only listens on localhost; Caddy forwards /craft/api/* to it:
                                  Wowhead's average AH prices and the vendor prices TSM knows.
   GET  /craft/api/tsm            behind the /admin password (Caddy basic_auth on /craft/api/tsm*).
   POST /craft/api/tsm/upload     same password. Body = TradeSkillMaster.lua; its ledger rows are merged in.
+  POST /craft/api/tsm/craftprofit  same password. Body = CraftProfit.lua; its auction prices (market value, else
+                                 lowest buyout, each with its scan time) replace older ones (craftprofit.py). Only
+                                 prices are kept from it; GET /craft/api/tsm returns them under "craftprofit".
   GET  /craft/api/tsm/state      same password. The page's saved prices, price history and batches.
   POST /craft/api/tsm/state      same password. Body = {"data": {...}, "base": <version it was based on>}; refused
                                  with 409 (and the current state) when another computer saved in between.
@@ -34,6 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import craftprofit  # noqa: E402
 import recipes  # noqa: E402
 import tsm  # noqa: E402
 
@@ -74,6 +78,11 @@ CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 1), data TE
   updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS postings (name TEXT NOT NULL, realm TEXT NOT NULL, item INTEGER NOT NULL, qty INTEGER NOT NULL,
   price INTEGER NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (name, realm, item, qty, price, time));
+CREATE TABLE IF NOT EXISTS cp_prices (market TEXT NOT NULL, item INTEGER NOT NULL, price INTEGER NOT NULL,
+  kind TEXT NOT NULL, qty INTEGER NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (market, item));
+CREATE TABLE IF NOT EXISTS cp_uploads (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, size INTEGER NOT NULL,
+  file TEXT NOT NULL, market TEXT NOT NULL, last_scan INTEGER, saved_at INTEGER, items INTEGER NOT NULL,
+  updated INTEGER NOT NULL);
 """
 
 
@@ -264,7 +273,33 @@ def tsm_data(con):
     vendor = {r["item"]: r["price"] for r in con.execute("SELECT * FROM vendor")}
     postings = [dict(r) for r in con.execute("SELECT name, item, qty, price, time FROM postings ORDER BY time DESC")]
     return {"ledger": ledger, "uploads": uploads, "characters": chars, "inventory": inventory, "crafts": crafts,
-            "vendor": vendor, "postings": postings}
+            "vendor": vendor, "postings": postings, "craftprofit": craftprofit_data(con)}
+
+
+def merge_craftprofit(con, data):
+    """A price replaces the stored one only when it is at least as new (an older file can't undo a newer scan)."""
+    updated = 0
+    for item, p in data["prices"].items():
+        cur = con.execute("""INSERT INTO cp_prices VALUES (?,?,?,?,?,?) ON CONFLICT(market, item) DO UPDATE SET
+                             price=excluded.price, kind=excluded.kind, qty=excluded.qty, time=excluded.time
+                             WHERE excluded.time >= cp_prices.time""",
+                          (data["market"], item, p["price"], p["kind"], p["qty"], p["time"]))
+        updated += cur.rowcount
+    return updated
+
+
+def craftprofit_data(con):
+    """The Auction House of the newest CraftProfit upload: {market, lastScan, savedAt, uploads, prices: {id: [price,
+    kind, qty, time]}}, or None before the first upload. Prices only: nothing else from the file is kept."""
+    uploads = [dict(u) for u in con.execute("SELECT id, at, size, market, last_scan, saved_at, items, updated "
+                                            "FROM cp_uploads ORDER BY id DESC")]
+    if not uploads:
+        return None
+    market = uploads[0]["market"]
+    last = max((u["last_scan"] or 0) for u in uploads if u["market"] == market)
+    prices = {r["item"]: [r["price"], r["kind"], r["qty"], r["time"]]
+              for r in con.execute("SELECT item, price, kind, qty, time FROM cp_prices WHERE market=?", (market,))}
+    return {"market": market, "lastScan": last, "savedAt": uploads[0]["saved_at"], "uploads": uploads, "prices": prices}
 
 
 MAX_STATE = 4 * 1024 * 1024
@@ -341,22 +376,61 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):
-        if self.path == "/craft/api/tsm/state":
-            return self.save_state()
-        if self.path != "/craft/api/tsm/upload":
-            return self.send(404, {"error": "Not found."})
+    def upload_body(self):
+        """The uploaded file's bytes, or None after sending the refusal."""
         if not self.own_page():
-            return self.send(403, {"error": "Uploads only work from forever.lokiy.dev/craft/."})
+            self.send(403, {"error": "Uploads only work from forever.lokiy.dev/craft/."})
+            return None
         try:
             size = int(self.headers.get("Content-Length") or -1)
         except ValueError:
             size = -1
         if size <= 0:
-            return self.send(400, {"error": "No file was sent."})
+            self.send(400, {"error": "No file was sent."})
+            return None
         if size > MAX_BYTES:
-            return self.send(413, {"error": f"The file is larger than {MAX_BYTES // 1024 // 1024} MB."})
-        raw = self.rfile.read(size)
+            self.send(413, {"error": f"The file is larger than {MAX_BYTES // 1024 // 1024} MB."})
+            return None
+        return self.rfile.read(size)
+
+    def upload_craftprofit(self):
+        raw = self.upload_body()
+        if raw is None:
+            return
+        try:
+            data = craftprofit.read(raw.decode("utf-8", errors="replace"))
+        except craftprofit.NotCraftProfit as e:
+            return self.send(400, {"error": str(e)})
+        with lock:
+            at = int(time.time())
+            name = f"craftprofit-{time.strftime('%Y-%m-%d-%H%M%S', time.gmtime(at))}.lua.gz"
+            with gzip.open(os.path.join(DATA, "uploads", name), "wb") as f:
+                f.write(raw)
+            con = connect()
+            try:
+                with con:
+                    updated = merge_craftprofit(con, data)
+                    con.execute("INSERT INTO cp_uploads (at, size, file, market, last_scan, saved_at, items, updated) "
+                                "VALUES (?,?,?,?,?,?,?,?)", (at, len(raw), name, data["market"], data["lastScan"],
+                                                             data["savedAt"], len(data["prices"]), updated))
+            finally:
+                con.close()
+        kinds = Counter(p["kind"] for p in data["prices"].values())
+        self.send(200, {"market": data["market"], "lastScan": data["lastScan"], "items": len(data["prices"]),
+                        "marketValue": kinds["mv"], "lowestBuyout": kinds["min"], "updated": updated,
+                        "other": data["other"]})
+
+    def do_POST(self):
+        if self.path == "/craft/api/tsm/state":
+            return self.save_state()
+        if self.path == "/craft/api/tsm/craftprofit":
+            return self.upload_craftprofit()
+        if self.path != "/craft/api/tsm/upload":
+            return self.send(404, {"error": "Not found."})
+        raw = self.upload_body()
+        if raw is None:
+            return
+        size = len(raw)
         try:
             data = tsm.read(raw.decode("utf-8", errors="replace"))
         except tsm.NotTSM as e:
