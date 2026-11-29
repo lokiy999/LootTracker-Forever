@@ -134,7 +134,7 @@ Steps:
 - [x] 8.6 Tests: `test_flow.py` (an upload sent twice, matching, renamed instance, battleground, 5 refusals),
       `node server/test_combatlog.js` (the reader). Tried on Lokiy's 5 logs (not uploaded): 1,414 deaths, uploads of
       4–97 KB; within the logged sessions 327 of 332 looted corpses matched a death.
-- [ ] 8.7 **(Lokiy)** Upload the five logs (11-26 to 11-29, `_forever_\Logs\`) and check dungeon mobs on the site.
-      2026-11-29: the four from 11-26 to 11-28 uploaded and live (1,395 deaths; Scarlet Monastery 454 looted → 1,219
-      kills, The Drowned City 66 → 369, same as the trial). Left: today's Uldaman log, after the run.
+- [x] 8.7 **(Lokiy)** Upload the five logs (11-26 to 11-29, `_forever_\Logs\`) and check dungeon mobs on the site.
+      2026-11-29: all five live (1,629 deaths; Scarlet Monastery 454 looted → 1,219 kills, The Drowned City 66 → 369,
+      Uldaman 114 → 290). The first 0.7.0 save file came with them: no errors, a collection snapshot.
 - Later, maybe: the log also has who dealt damage, so "kills you helped with" would be possible.
