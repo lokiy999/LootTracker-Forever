@@ -35,6 +35,10 @@ EVENT_TYPES = {"loot", "kill", "boss", "got", "won", "made", "login"}
 SOURCES = {"mob", "object", "other"}
 KILLERS = {"me", "party", "pet"}
 EVENT_ID = re.compile(r"^(Player-\d+-\w+):\d+$")  # the file is shared by an account: each event names its character
+# A combat log upload (site/upload/combatlog.js): one "death" per mob, its id the mob's real GUID from the log, so the
+# same death in two players' logs is one event. The game version must be Forever's (1.60 and up; Classic Era is 1.15).
+LOG_ID = re.compile(r"^log:Creature-\d+-\d+-\d+-\d+-(\d+)-[0-9A-Fa-f]+$")
+LOG_ADDON = re.compile(r"^combatlog-1\.(6\d|[7-9]\d)\.\d+$")
 CHAR_ID = re.compile(r"^Player-\d+-\w+$")
 SNAPSHOT_KEYS = {"t", "mounts", "pets", "worn", "recipes", "transmog"}
 SNAPSHOT_ROWS = {  # part -> the fields one row may have (FORMAT.md, "Collection snapshot")
@@ -163,18 +167,33 @@ def summarize(text, converted_out=None):
     for k in ("realm", "player"):
         need(isinstance(db.get(k), str) and db[k], f"The file has no {k}.")
 
+    via_log = not via_wowhead and db.get("via") == "combatlog"
     if not via_wowhead:
-        need(db.get("via") is None, "This isn't a LootTracker Forever save file.")
-        need(isinstance(db.get("guid"), str) and db["guid"].startswith("Player-"), "The file has no character ID.")
+        need(db.get("via") in (None, "combatlog"), "This isn't a LootTracker Forever save file.")
+        need(isinstance(db.get("guid"), str) and CHAR_ID.match(db["guid"]), "The file has no character ID.")
+    if via_log:
+        need(isinstance(db.get("addon"), str) and LOG_ADDON.match(db["addon"]), "This combat log isn't from WoW Forever.")
+        need(not set(db) - {"format", "game", "via", "realm", "player", "guid", "addon", "events"},
+             "A combat log upload has data it shouldn't.")
     kinds, ids, times, chars = {}, set(), [], set()
     corpses = items = bosses = kills = 0
     for e in as_list(db.get("events")):
         need(isinstance(e, dict), "An event has the wrong shape.")
         kind = e.get("type")
-        need(kind in EVENT_TYPES, "An event has an unknown type.")
+        need(kind in EVENT_TYPES or (via_log and kind == "death"), "An event has an unknown type.")
         eid = e.get("id")
         need(isinstance(eid, str), "An event has no id.")
-        if via_wowhead:
+        if via_log:
+            m = LOG_ID.match(eid)
+            need(kind == "death" and m, "A combat log upload may only hold mob deaths.")
+            need(e.get("npc") == int(m.group(1)), "A mob death has the wrong NPC ID.")
+            need(not set(e) - {"id", "type", "t", "npc", "name", "zone", "inst", "instId"}, "A mob death has data it shouldn't.")
+            for k in ("name", "zone", "inst"):
+                need(e.get(k) is None or isinstance(e[k], str), f"A mob death has an invalid {k}.")
+            need(e.get("instId") is None or (is_int(e["instId"]) and e["instId"] > 0), "A mob death has an invalid instance.")
+            chars.add(character(db, db["guid"]))
+            kills += 1
+        elif via_wowhead:
             need(eid.startswith("wl:"), "An event doesn't belong to this file.")
             chars.add(e.get("char"))
         else:

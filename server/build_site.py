@@ -14,6 +14,7 @@ players in one group would otherwise count each kill five times).
 Gathering (skinning, nodes, fishing, pick pocketing, disenchanting) and crafting stay out of the drop rates: they get
 their own sections.
 """
+import collections
 import glob
 import gzip
 import json
@@ -37,6 +38,10 @@ RUN_GAP = 3600  # an hour without anything in the instance starts a new run
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
 BATTLEGROUNDS = {30, 489, 529}
+# Combat log deaths (TODO 8) matched to the addon's records: an addon kill of the same mob within KILL_MATCH seconds,
+# or a looted corpse with no kill event up to LOOT_MATCH seconds after the death, is the same mob
+KILL_MATCH = 10
+LOOT_MATCH = 300
 
 
 def char_info(db, guid):
@@ -59,6 +64,8 @@ def events(info=None):
             if e.get("instId") in BATTLEGROUNDS:
                 continue
             guid = e["id"].rsplit(":", 1)[0]
+            if db.get("via") == "combatlog":  # its event ids are the mobs' GUIDs: the uploader is the file's character
+                guid = db.get("guid")
             e["uploader"] = e.get("char") or character(db, guid)
             e["wowhead"] = db.get("via") == "wowhead"
             if not e["wowhead"]:
@@ -147,6 +154,34 @@ def count_runs(evs):
     return out
 
 
+def match_deaths(deaths, evs):
+    """Combat log deaths the addon has no record of: ({npc: n}, {(instance, npc): n}). Each addon kill (not hidden) and
+    each looted corpse without a kill event can stand for one death of the same mob nearby in time."""
+    killed = {(e["npc"], e.get("g")) for e in evs if e["type"] == "kill" and e.get("npc")}
+    slots, used = {}, set()
+    for e in evs:
+        if not e.get("npc"):
+            continue
+        if e["type"] == "kill" and not e.get("hidden"):
+            slots.setdefault(e["npc"], []).append((e["t"] - KILL_MATCH, e["t"] + KILL_MATCH, id(e)))
+        elif (e["type"] == "loot" and e.get("src") == "mob" and not e.get("how") and (e["npc"], e.get("g")) not in killed
+              and (e["npc"], e.get("g")) not in used):
+            used.add((e["npc"], e.get("g")))  # a corpse looted twice is one mob
+            slots.setdefault(e["npc"], []).append((e["t"] - LOOT_MATCH, e["t"] + KILL_MATCH, id(e)))
+    extra, inst_extra, taken = {}, {}, set()
+    for d in sorted(deaths, key=lambda d: d["t"]):
+        # the free slot that closes first, so a later death still finds one
+        free = [s for s in slots.get(d["npc"], ()) if s[2] not in taken and s[0] <= d["t"] <= s[1]]
+        if free:
+            taken.add(min(free, key=lambda s: s[1])[2])
+            continue
+        extra[d["npc"]] = extra.get(d["npc"], 0) + 1
+        if d.get("inst"):
+            key = (d["inst"], d["npc"])
+            inst_extra[key] = inst_extra.get(key, 0) + 1
+    return extra, inst_extra
+
+
 def build(evs, info=None):
     info = info or {}
     mobs, items, zones, bosses, players = {}, {}, {}, {}, {}
@@ -163,8 +198,20 @@ def build(evs, info=None):
         return instances.setdefault(name, {"name": name, "runs": 0, "corpses": 0, "items": 0, "copper": 0,
                                            "mobs": {}, "drops": {}, "bosses": []})
 
+    # Mob deaths from combat logs: kills only (no loot, not a player's own kill count), matched to the addon below.
+    # Their instance gets the name the addon uses for that instance ID (the log names sub-zones too: "Atal'Byzal").
+    deaths = [e for e in evs if e["type"] == "death"]
+    evs = [e for e in evs if e["type"] != "death"]
+    inst_name = {}
+    for (iid, name), _ in collections.Counter((e.get("instId"), e["inst"]) for e in evs
+                                              if e.get("inst") and e.get("instId")).most_common():
+        inst_name.setdefault(iid, name)
+    for d in deaths:
+        if d.get("instId") in inst_name:
+            d["inst"] = inst_name[d["instId"]]
+
     # The same corpse can be looted twice (a reload, two group members): one kill, everything it dropped
-    looted = {(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}
+    looted ={(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}
     counted = set()
     for e in evs:
         p = players.setdefault(e["uploader"], {"name": e["uploader"], **info.get(e["uploader"], {}), "kills": 0,
@@ -282,9 +329,17 @@ def build(evs, info=None):
                              or (e["type"] == "loot" and e.get("src") == "mob" and not e.get("how"))):
             seen.setdefault(e["npc"], set()).add(e.get("g") or id(e))
             mob(e["npc"], e.get("name"))
+    # A combat log death the addon already has (its kill, or a looted corpse it has no kill for) is counted once; the
+    # rest (dungeon mobs above all, where the addon can't see what died) add to the mob's kills and its instance's
+    extra, inst_extra = match_deaths(deaths, evs)
+    for d in deaths:
+        mob(d["npc"], d.get("name"))
+        if d.get("inst"):
+            instance(d["inst"])["mobs"].setdefault(d["npc"], {"id": d["npc"], "name": None, "corpses": 0})
     for m in mobs.values():
-        m["seen"] = max(len(seen.get(m["id"], ())), m["kills"])
+        m["seen"] = max(len(seen.get(m["id"], ())), m["kills"]) + extra.get(m["id"], 0)
     totals["seen"] = sum(m["seen"] for m in mobs.values())
+    totals["logDeaths"] = len(deaths)
     for m in mobs.values():
         m["drops"] = sorted(m["drops"].values(), key=lambda d: (-(d["q"] or 0), -d["times"]))
     for i in items.values():
@@ -307,7 +362,9 @@ def build(evs, info=None):
         ins["runs"] = runs.get(ins["name"], 0)
         for im in ins["mobs"].values():
             im["name"] = mobs[im["id"]]["name"] if im["id"] in mobs else None
-        ins["mobs"] = sorted(ins["mobs"].values(), key=lambda m: -m["corpses"])
+            im["kills"] = im["corpses"] + inst_extra.get((ins["name"], im["id"]), 0)
+        ins["mobs"] = sorted(ins["mobs"].values(), key=lambda m: (-m["kills"], -m["corpses"]))
+        ins["kills"] = sum(im["kills"] for im in ins["mobs"])
         ins["drops"] = [dict(d, npcName=mobs[d["npc"]]["name"] if d["npc"] in mobs else None)
                         for d in sorted(ins["drops"].values(), key=lambda d: (-(d["q"] or 0), -d["times"]))]
         ins["bosses"].sort(key=lambda b: -b["kills"])

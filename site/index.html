@@ -63,8 +63,9 @@
   <div class="card" id="view"></div>
   <p class="note">Kills are every kill in players' uploads, each corpse once. Rates are per looted kill: a corpse that was
     looted, or a mob a player killed on their own that left nothing (the "Looted" column). A group kill nobody in the
-    uploads looted isn't in the rates, because its loot may have gone to someone else, so rates can read a little high. In dungeons the game hides which mob died, so there rates are per
-    looted corpse. Gathering, disenchanting and crafting have their own tabs and never count as drops. Low counts mean
+    uploads looted isn't in the rates, because its loot may have gone to someone else, so rates can read a little high.
+    In dungeons the game hides from addons which mob died: there kills come from uploaded combat logs, where a player
+    sent one, and otherwise from looted corpses. Gathering, disenchanting and crafting have their own tabs and never count as drops. Low counts mean
     little: check the numbers next to each rate.</p>
   <footer>Item and NPC details from <a href="https://www.wowhead.com/forever">Wowhead</a>.
     Not affiliated with Blizzard. <a href="/upload/">Upload your data</a> · <a href="/craft/">Crafting profit</a> · <a href="/collection/">Collection</a></footer>
@@ -105,14 +106,14 @@
       list: () => data.items, id: (i) => i.id, row: (i) => [item(i), i.times, i.count],
       sub: (i) => i.mobs.map((m) => [npc(m), `${m.times} / ${m.kills}`, pct(m.times, m.kills)]) },
     instances: { label: "Instances", key: (x) => `${x.name} ${x.bosses.map((b) => b.name).join(" ")}`,
-      head: ["Instance", ["Runs", 1], ["Boss kills", 1], ["Looted", 1], ["Gold", 1]],
-      list: () => listOf("instances"), id: (x) => x.name, row: (x) => [esc(x.name), x.runs, x.bossKills, x.corpses, gold(x.copper)],
+      head: ["Instance", ["Runs", 1], ["Boss kills", 1], ["Kills", 1], ["Looted", 1], ["Gold", 1]],
+      list: () => listOf("instances"), id: (x) => x.name, row: (x) => [esc(x.name), x.runs, x.bossKills, x.kills ?? x.corpses, x.corpses, gold(x.copper)],
       sub: (x) => [
         ...(x.bosses.length ? ["Bosses", ...x.bosses.map((b) => [esc(b.name || b.encounter), `${b.kills} killed`,
           `${b.wipes} wipes`, `best ${secs(b.bestSecs)}`])] : []),
         ...(x.drops.length ? ["Green and better drops", ...x.drops.map((d) => [item(d), `${d.times}×`,
           d.npc ? npc({ id: d.npc, name: d.npcName }) : ""])] : []),
-        ...(x.mobs.length ? ["Mobs looted", ...x.mobs.map((m) => [npc(m), `${m.corpses} looted`])] : []),
+        ...(x.mobs.length ? ["Mobs", ...x.mobs.map((m) => [npc(m), `${m.kills ?? m.corpses} killed`, `${m.corpses} looted`])] : []),
       ] },
     zones: { label: "Zones", key: (z) => z.name, head: ["Zone", ["Looted", 1], ["Items", 1], ["Gold", 1]],
       list: () => listOf("zones").filter((z) => !z.instance), row: (z) => [esc(z.name), z.corpses, z.items, gold(z.copper)] },

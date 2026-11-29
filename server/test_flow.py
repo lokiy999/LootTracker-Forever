@@ -116,6 +116,21 @@ wlUnit = {{ ["Season-0"] = {{ ["1502"] = {{ ["health"] = nil --[[ secret value ]
 '''.encode()
 
 
+def combatlog(rows, build="1.60.1"):
+    """What site/upload/combatlog.js sends for a combat log: one death per mob (npc, GUID end, t, name, inst, instId)."""
+    ev = "\n".join(f'{{ ["id"] = "log:Creature-0-1-{iid or 0}-1-{npc}-{g}", ["type"] = "death", ["t"] = {t}, ["npc"] = {npc}, '
+                   f'["name"] = "{name}"' + (f', ["inst"] = "{inst}", ["instId"] = {iid}' if inst else "") + " },"
+                   for npc, g, t, name, inst, iid in rows)
+    return f'''LootTrackerForeverDB = {{
+["format"] = 1, ["game"] = "forever", ["via"] = "combatlog", ["realm"] = "", ["player"] = "Logger",
+["guid"] = "Player-1-Logger", ["addon"] = "combatlog-{build}",
+["events"] = {{
+{ev}
+}},
+}}
+'''.encode()
+
+
 def call(method, url, body=None, code=None):
     h = {"X-Upload-Code": code} if code else {}
     if isinstance(body, dict):
@@ -189,6 +204,11 @@ def main():
             "unknown collection part": save(extra=COLLECTION.replace("t = ", "evil = 1, t = ")),
             "bad recipe": save(extra=COLLECTION.replace("known = { 3275 }", 'known = { "x" }')),
             "bad transmog count": save(extra=COLLECTION.replace("have = 12", "have = -1")),
+            "combat log from Classic Era": combatlog([(448, "0A", NOW, "Hogger", None, None)], build="1.15.7"),
+            "combat log death with the wrong NPC": combatlog([(448, "0A", NOW, "Hogger", None, None)]).replace(b'["npc"] = 448', b'["npc"] = 449'),
+            "combat log with loot": combatlog([(448, "0A", NOW, "Hogger", None, None)]).replace(b'"death"', b'"loot"'),
+            "combat log with more data": combatlog([(448, "0A", NOW, "Hogger", None, None)]).replace(b'["name"] = "Hogger"', b'["name"] = "Hogger", ["who"] = "Bob"'),
+            "death in a save file": save().replace(b'type = "boss", encounter = 7, name = "VanCleef", inst = "Deadmines", size = 5, ok = 1', b'type = "death", npc = 7'),
         }
         for name, body in refused.items():
             s, r = call("POST", "/upload/api/upload", body, code)
@@ -300,13 +320,35 @@ def main():
         assert s == 200, r
         uid6 = call("GET", "/admin/api/list")[1]["queue"][0]["id"]
         assert call("POST", "/admin/api/approve", {"id": uid6})[0] == 200
+        # A combat log (TODO 8), sent twice: dungeon deaths the addon couldn't name become kills, once each
+        log = combatlog([
+            (11520, "00A1", NOW + 45, "Ragefire Trogg", "Ragefire", 389),  # the corpse looted at NOW + 50: same mob
+            (11520, "00A2", NOW + 46, "Ragefire Trogg", "Ragefire", 389),  # nobody looted this one: a kill more
+            (11518, "00A3", NOW + 47, "Jergosh", "Ragefire", 389),         # a mob the addon never saw there
+            (4196, "00A4", NOW + 85, "Silithid Swarm", None, None),        # the addon's kill at NOW + 83: same mob
+            (3000, "00A5", NOW + 90, "Sentinel", "Warsong Gulch", 489),    # a battleground: left out
+        ])
+        for _ in range(2):
+            s, r = call("POST", "/upload/api/upload", log, code)
+            assert s == 200 and r["summary"]["kills"] == 5 and r["summary"]["via"] == "combatlog", r
+            assert r["summary"]["characters"] == ["Logger-Realm 1"], r
+            uid7 = call("GET", "/admin/api/list")[1]["queue"][0]["id"]
+            assert call("POST", "/admin/api/approve", {"id": uid7})[0] == 200
         subprocess.run([sys.executable, os.path.join(HERE, "build_site.py"), data, out], check=True)
         with open(out, encoding="utf-8") as f:
             d = json.load(f)
         rf = next(i for i in d["instances"] if i["name"] == "Ragefire Chasm")
         assert (rf["runs"], rf["corpses"], rf["items"], rf["copper"], rf["bossKills"]) == (3, 2, 3, 30, 2), rf
-        assert rf["drops"] == [{"id": 14148, "q": 3, "times": 2, "npc": 11520, "npcName": None}], rf["drops"]
-        assert rf["mobs"] == [{"id": 11520, "name": None, "corpses": 2}] and rf["bosses"][0]["name"] == "Taragaman", rf
+        # the mob's name comes from the combat log (the addon had none for it)
+        assert rf["drops"] == [{"id": 14148, "q": 3, "times": 2, "npc": 11520, "npcName": "Ragefire Trogg"}], rf["drops"]
+        assert [(m["id"], m["kills"], m["corpses"]) for m in rf["mobs"]] == [(11520, 3, 2), (11518, 1, 0)], rf["mobs"]
+        assert rf["kills"] == 4 and rf["bosses"][0]["name"] == "Taragaman", rf
+        assert "Ragefire" not in {i["name"] for i in d["instances"]}  # the log's name gives way to the addon's
+        assert d["totals"]["logDeaths"] == 4, d["totals"]
+        trogg = next(m for m in d["mobs"] if m["id"] == 11520)
+        assert (trogg["seen"], trogg["kills"]) == (3, 2), trogg
+        assert next(m for m in d["mobs"] if m["id"] == 11518)["name"] == "Jergosh"
+        assert "Logger-Realm 1" not in {p["name"] for p in d["players"]}  # deaths aren't a player's kills
         dm = next(i for i in d["instances"] if i["name"] == "Deadmines")
         assert dm["bossKills"] == 5 and dm["corpses"] == 0, dm
         assert "Warsong Gulch" not in {i["name"] for i in d["instances"]} | {z["name"] for z in d["zones"]}, d["instances"]
@@ -329,7 +371,7 @@ def main():
         assert (swarm["seen"], swarm["kills"], swarm["name"]) == (1, 0, "Silithid Swarm"), swarm
         hog = next(m for m in d["mobs"] if m["id"] == 448)
         assert hog["seen"] > hog["kills"] and d["totals"]["seen"] == sum(m["seen"] for m in d["mobs"]), (hog, d["totals"])
-        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot")
+        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot, combat logs")
     finally:
         srv.terminate()
         srv.wait()

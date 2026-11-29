@@ -124,16 +124,13 @@ Steps:
       when Chronicle Companion isn't loaded), and warns when logging stays off: red in the window, once in chat.
 - [ ] 8.2b **(Lokiy)** In game with 0.7.0: does the window say "Combat log on" in the open world and in a dungeon,
       and does it stay on after leaving a dungeon (Chronicle Companion's "off")? Any red "Combat log OFF"?
-- [ ] 8.3 Upload page: accept a `WoWCombatLog*.txt`. The **browser** reads it on the PC (streamed, any size) and
-      sends only mob deaths: time (local → UTC by the browser), NPC ID, name, full GUID, zone / instance from
-      `ZONE_CHANGE`, and whether a `PARTY_KILL` came with it. Group members' names and everything else never leave
-      the PC, and the upload stays small.
-- [ ] 8.4 Server: `validate.py` checks that upload (IDs, times, sizes, Forever's build in `COMBAT_LOG_VERSION`); it's
-      kept like any upload and reviewed / auto-approved the same way.
-- [ ] 8.5 `build_site.py`: a death in the log counts as a kill only with a `PARTY_KILL` (ours or the group's), each
-      GUID once. **Instances first:** these become the dungeon mobs' kills (Mobs tab, Instances → mobs). Open world:
-      the addon already has ~98%; a log death without an addon kill of the same NPC within a few seconds fills a gap.
-      Drop rates stay per looted corpse (as in 2026-11-22 "every kill"), since loot can't be matched to a log death.
-- [ ] 8.6 Tests (`test_flow.py`, a small made-up log), FORMAT.md / FINDINGS.md, the upload guide on the page.
-- [ ] 8.7 **(Lokiy)** Upload the four logs from 11-26 to 11-28 and check dungeon mobs on the site.
+- [x] 8.3 Upload page: accepts a `WoWCombatLog*.txt`, read in the browser; only mob deaths are sent (2026-11-29).
+- [x] 8.4 Server: `validate.py` checks combat log uploads; reviewed / auto-approved like any upload; the admin
+      preview lists their mobs ("N died").
+- [x] 8.5 `build_site.py` `match_deaths`: deaths the addon has no record of add to mob and instance kills (instances
+      and open world alike); drop rates stay per looted corpse. FORMAT.md "Combat log uploads".
+- [x] 8.6 Tests: `test_flow.py` (an upload sent twice, matching, renamed instance, battleground, 5 refusals),
+      `node server/test_combatlog.js` (the reader). Tried on Lokiy's 5 logs (not uploaded): 1,414 deaths, uploads of
+      4–97 KB; within the logged sessions 327 of 332 looted corpses matched a death.
+- [ ] 8.7 **(Lokiy)** Upload the five logs (11-26 to 11-29, `_forever_\Logs\`) and check dungeon mobs on the site.
 - Later, maybe: the log also has who dealt damage, so "kills you helped with" would be possible.

@@ -195,7 +195,7 @@
       box.append(d);
     };
     const link = (kind, id, text) => el("a", { href: `${WOWHEAD}/${kind}=${id}`, target: "_blank", rel: "noopener", textContent: text });
-    list("Mobs", p.mobs.map((m) => el("span", {}, link("npc", m.id, m.name || `NPC ${m.id}`), ` ${m.corpses} corpses`)));
+    list("Mobs", p.mobs.map((m) => el("span", {}, link("npc", m.id, m.name || `NPC ${m.id}`), m.died ? ` ${m.died} died` : ` ${m.corpses} corpses`)));
     list("Items", p.items.map((i) => el("span", { className: `q${i.q ?? 1}` }, link("item", i.id, `item ${i.id}`), ` ×${i.n}`)));
     list("Boss fights", p.bosses.map((b) => el("span", { textContent: `${b.name || b.encounter}: ${b.ok ? "killed" : "wipe"}${b.inst ? `, ${b.inst}` : ""}` })));
     return box;

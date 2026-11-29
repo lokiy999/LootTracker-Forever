@@ -84,6 +84,36 @@ ignored. Events Forever doesn't have are skipped. A name that is a secret value 
 Why: `FINDINGS.md`. Group kills without loot don't count because someone else may have looted them. Hidden dungeon kills
 never count for a mob, only in the uploader's own total.
 
+Those are the drop-rate basis (a mob's `kills`, "Looted" on the site). Its Kills column (`seen`, since 2026-11-22) is
+every kill or looted corpse once, plus combat log deaths the addon has no record of (below).
+
+## Combat log uploads (2026-11-29)
+
+The upload page reads a `WoWCombatLog-*.txt` in the browser (`site/upload/combatlog.js`) and sends this instead of it:
+
+```lua
+LootTrackerForeverDB = {
+  format = 1, game = "forever", via = "combatlog", realm = "", -- filled from the GUID by the server
+  player = "Lokiy", guid = "Player-6949-00A39D60",           -- the log's first source flagged as "mine" and a player
+  addon = "combatlog-1.60.1",                                 -- the log's BUILD_VERSION: Forever is 1.60 and up
+  events = {
+    { id = "log:Creature-0-7083-2970-47697-263055-00100B4A00", type = "death", t = 1795902266, npc = 263055,
+      name = "Crab", zone = "The Drowned City", inst = "The Drowned City", instId = 2970 },
+  },
+}
+```
+
+- One `death` per creature that had both `UNIT_DIED` and `PARTY_KILL` (died to the player or their group); none in
+  battlegrounds. Nothing else: no other players' names, no damage, no loot.
+- `id` is the mob's real GUID from the log, so the same death in two players' logs, or one log sent twice, is one
+  event. Addons only get a scrambled GUID (`g`), so a death can't be matched to the addon's records by GUID.
+- `t`: the log's local time, turned into Unix time by the browser (the PC's time zone).
+- `zone` / `inst` / `instId` from the last `ZONE_CHANGE,<instance ID>,"<name>",<difficulty>`; difficulty 0 is the open
+  world. The site uses the addon's name for an instance ID (the log also names sub-zones like "Atal'Byzal").
+- The site (`build_site.py` `match_deaths`): a death the addon already has (its kill of the same NPC within 10 s, or a
+  looted corpse without a kill event up to 300 s later) is counted once; the rest add to the mob's and the instance's
+  kills, never to the drop-rate basis or a player's kill count.
+
 ## Notes
 
 - `got` and `won` lines are skipped when the chat text is secret (possibly during encounters; TODO 3.2 tests this), and

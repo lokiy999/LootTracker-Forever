@@ -356,3 +356,27 @@ works that way). Lokiy: combat logging always on at login, keep Chronicle Compan
 - Installed in Lokiy's game folder (it had 0.5.1 from 11-08: 0.6.0 / 0.6.1, the collection snapshot, come with it;
   0.5.1 kept in the Forever hub's `logs\addon-backup-0.5.1-2026-11-29\`) and as the /admin zip (0.6.0 zip in
   `~/forever-backups/zips/`). Not run in game yet (TODO 8.2b).
+
+## 2026-11-29: Combat log uploads: every mob that died, dungeons included
+
+TODO 8.3–8.6, Lokiy's go. Format and counting: `docs/FORMAT.md` "Combat log uploads".
+- `site/upload/combatlog.js` (new): reads a `WoWCombatLog-*.txt` in the browser, in pieces, and keeps one death per
+  creature that had `UNIT_DIED` and `PARTY_KILL` (NPC ID, name, its real GUID, time, zone / instance from
+  `ZONE_CHANGE`), not in battlegrounds; finds the player's own GUID and name; refuses non-Forever builds.
+  `site/upload/index.html` accepts `.txt`, shows the reading progress and uploads only that (4–97 KB for Lokiy's
+  25–35 MB logs), with a guide paragraph.
+- `server/validate.py`: `via = "combatlog"` files hold only `death` events with `log:<creature GUID>` ids whose NPC
+  matches, nothing else at the top or per event, a `combatlog-1.6x` build; deaths count as kills in the summary.
+  `death` is refused in addon files.
+- `server/build_site.py`: deaths are split off; their instance takes the addon's name for that ID; `match_deaths`
+  pairs each with an addon kill of the same NPC (±10 s) or a looted corpse without a kill (up to 300 s later); the
+  rest add to the mob's Kills (`seen`), the instance's mobs (`kills`) and its new `kills`; `totals.logDeaths`.
+  Never in the drop-rate basis or a player's kills. Mobs get names from the logs where the addon had none.
+- `server/preview.py` and `site/admin/`: the preview lists a log's mobs as "N died".
+- `site/index.html`: Instances get a Kills column, their mob list shows killed and looted; the note says where
+  dungeon kills come from.
+- Tests: `server/test_combatlog.js` (new, node), `server/test_flow.py` (upload twice, matching, renamed instance,
+  battleground, 5 refusals). Trial build with Lokiy's 5 logs on a copy (not uploaded): Scarlet Monastery 454 looted
+  → 1,219 kills, The Drowned City 66 → 369; in the logged sessions 327 of 332 looted corpses matched a death.
+- Deployed: pages (`~/forever-backups/pages-2026-11-29b/`), site rebuilt. Checked in the browser: the reader on a
+  made-up log, the Instances tab.

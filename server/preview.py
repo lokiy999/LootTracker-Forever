@@ -36,6 +36,10 @@ def main():
         for e in events:
             if e["type"] == "kill":
                 kills += 1
+            elif e["type"] == "death":  # a combat log upload: one per mob that died
+                kills += 1
+                m = mobs.setdefault(e["npc"], {"id": e["npc"], "name": e.get("name"), "corpses": 0})
+                m["died"] = m.get("died", 0) + 1
             elif e["type"] == "loot":
                 if e.get("npc") and not e.get("how"):
                     m = mobs.setdefault(e["npc"], {"id": e["npc"], "name": e.get("name"), "corpses": 0})
@@ -49,7 +53,7 @@ def main():
         new = sum(e.get("id") not in known for e in events)
         out = {"ok": True, "preview": {
             "events": len(events), "kills": kills, "new": new, "known": len(events) - new, "approvedBatches": len(sys.argv) - 2,
-            "mobs": sorted(mobs.values(), key=lambda m: -m["corpses"]),
+            "mobs": sorted(mobs.values(), key=lambda m: (-m["corpses"], -m.get("died", 0))),
             "items": sorted(items.values(), key=lambda i: (-(i["q"] or 0), -i["n"])), "bosses": bosses}}
     except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
         out = {"ok": False, "error": f"The file couldn't be read: {str(e)[:100]}"}

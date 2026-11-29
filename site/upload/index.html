@@ -78,22 +78,27 @@
       <li>Once it says your file is safe on the server, you can clear your data in game with
         <code>/ltf reset confirm</code> so the file stays small. Your next upload then only holds what's new.</li>
     </ol>
+    <p class="small"><b>Combat logs too:</b> in dungeons the game hides from addons which mob died. Your combat log has it:
+      upload <code>World of Warcraft\_forever_\Logs\WoWCombatLog-….txt</code> the same way. Your browser reads it here and
+      sends only the mobs that died to you or your group (which mob, when, where); everything else, other players'
+      names included, stays on your PC. LootTracker Forever 0.7.0 keeps combat logging on.</p>
   </div>
 
   <form class="card" id="form">
     <label for="code">Upload code</label>
     <input type="text" id="code" autocomplete="off" spellcheck="false" placeholder="From Lokiy" required>
-    <label for="file">Your LootTrackerForever.lua or +Wowhead_Looter.lua</label>
+    <label for="file">Your LootTrackerForever.lua, +Wowhead_Looter.lua or a WoWCombatLog….txt</label>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".lua">
+      <input type="file" id="file" accept=".lua,.txt">
       <span id="file-name">Click to choose the file, or drop it here</span>
     </label>
     <button type="submit" id="send" disabled>Upload</button>
     <div class="msg" id="msg" role="status"></div>
   </form>
   <p class="small" style="margin-top:16px">Only the file you choose is sent. It's checked as data and never run. It holds your characters'
-    names, what you looted, and the names of players you grouped with.</p>
+    names, what you looted, and the names of players you grouped with. From a combat log only the mob deaths are sent.</p>
 </main>
+<script src="combatlog.js"></script>
 <script>
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -149,12 +154,29 @@
     e.preventDefault();
     const code = $("code").value.trim();
     if (!file || !code) return;
-    if (!/\.lua$/i.test(file.name)) return show("bad", "Choose LootTrackerForever.lua or +Wowhead_Looter.lua from your SavedVariables folder.");
-    if (file.size > MAX_MB * 1024 * 1024) return show("bad", `The file is larger than ${MAX_MB} MB.`);
+    const isLog = /\.txt$/i.test(file.name);
+    if (!isLog && !/\.lua$/i.test(file.name)) return show("bad", "Choose LootTrackerForever.lua or +Wowhead_Looter.lua from your SavedVariables folder, or a WoWCombatLog….txt from your Logs folder.");
+    if (!isLog && file.size > MAX_MB * 1024 * 1024) return show("bad", `The file is larger than ${MAX_MB} MB.`);
     $("send").disabled = true;
-    show("wait", "Uploading and checking your file…");
+    let body = file;
+    if (isLog) {
+      // Read here, on the PC: only the mobs that died to you or your group are sent (site/upload/combatlog.js)
+      let read;
+      try {
+        show("wait", "Reading your combat log on this PC…");
+        read = await CombatLog.readFile(file, (p) => { $("msg").textContent = `Reading your combat log on this PC… ${Math.round(p * 100)}%`; });
+      } catch (err) {
+        $("send").disabled = false;
+        return show("bad", "Your browser couldn't read that file.");
+      }
+      const why = CombatLog.problem(read);
+      if (why) { $("send").disabled = false; return show("bad", why); }
+      body = new Blob([CombatLog.toLua(read)], { type: "text/plain" });
+      if (body.size > MAX_MB * 1024 * 1024) { $("send").disabled = false; return show("bad", "This combat log has too many mob deaths for one upload."); }
+    }
+    show("wait", isLog ? "Uploading the mob deaths and checking them…" : "Uploading and checking your file…");
     try {
-      const r = await fetch("/upload/api/upload", { method: "POST", headers: { "X-Upload-Code": code }, body: file });
+      const r = await fetch("/upload/api/upload", { method: "POST", headers: { "X-Upload-Code": code }, body });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.ok) {
         store.set(code);

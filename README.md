@@ -34,7 +34,7 @@ has its own projects, and nothing here should be copied back into them or the ot
 - Plan and open items: `docs/TODO.md`, worked top to bottom; tick items with `[x]`.
 - What changed and when: add an entry at the bottom of `docs/HISTORY.md` with every change.
 - Each folder's README says how that part is built and deployed once it exists.
-- Tests: `python addon/test/harness.py` (needs `lupa`, run on the PC) and `python3 server/test_flow.py` (on the server, uses a throwaway folder and port 8799).
+- Tests: `python addon/test/harness.py` (needs `lupa`, run on the PC), `python3 server/test_flow.py` (on the server, uses a throwaway folder and port 8799) and `node server/test_combatlog.js` (the upload page's combat log reader; PC or server).
 - Upload service: `server/`, data in `~/forever-data`, port 8767, service `loot-upload-forever`. Site: copy `site/` to `/var/www/forever`.
 
 What the game allows: `docs/FINDINGS.md`. Save format: `docs/FORMAT.md`. Wowhead Looter uploads: `docs/WOWHEAD.md`.
