@@ -24,3 +24,6 @@
 - Lokiy's browser showed the old upload page after the combat log change (Caddy sends no cache rule for
   forever.lokiy.dev). `server/caddy_nocache.sh` + `.py` add `header ?Cache-Control "no-cache"` like the lokiy.dev
   sites; waiting on Lokiy's sudo (TODO 7.7). `server/forever.caddy` now matches the live block (`import hardening`).
+- Old page backups in `/var/www/forever` (22 `*.bak*` files: main page, upload, craft, collection, admin zip):
+  Lokiy wants them inaccessible, not moved. Already so: the block's `import hardening` answers 404 for `*.bak*`
+  (checked one per folder; admin ones are 401 without the password). No Caddy change needed.

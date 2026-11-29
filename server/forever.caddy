@@ -8,6 +8,7 @@ forever.lokiy.dev {
         max_size 32MB
     }
     reverse_proxy /craft/api/* localhost:8768
+    # the live Caddyfile's shared snippet: *.bak* paths answer 404 (old backups in /var/www/forever), safety headers
     import hardening
     # pages are checked for a new version on every visit (the upload service sets its own header)
     header ?Cache-Control "no-cache"
