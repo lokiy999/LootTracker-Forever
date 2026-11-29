@@ -380,3 +380,21 @@ TODO 8.3–8.6, Lokiy's go. Format and counting: `docs/FORMAT.md` "Combat log up
   → 1,219 kills, The Drowned City 66 → 369; in the logged sessions 327 of 332 looted corpses matched a death.
 - Deployed: pages (`~/forever-backups/pages-2026-11-29b/`), site rebuilt. Checked in the browser: the reader on a
   made-up log, the Instances tab.
+
+## 2026-11-29: Addon 0.7.1, logging back on after fights, a record of switches; looted corpses are kills
+
+In play with 0.7.0: logging went off without a loading screen (Badlands 15:31–15:38, Tanaris from 18:21) and the
+30 s check couldn't turn it back on ("can't be turned on"), while turning it on right after zone changes worked.
+Guess: the game refuses it during a fight. Also, Badlands elementals Lokiy looted had no kill record (the game named
+no killer, someone else's killing blow), and Lokiy wants looted corpses to count.
+- `addon/LootTrackerForever/` 0.7.1: the check runs every 10 s (warning after 3 in a row, 30 s); a try that fails
+  during a fight is repeated on `PLAYER_REGEN_ENABLED`; the warning says which case it is. `settings.logHistory`: the
+  last 40 switches (`what` off / on / failed / back / login, `by` login / zone / check / fight, `combat`, `inst`,
+  `zone`; a failure repeated is one entry with `n`), to find what really turns it off.
+- The window's Kills also count a corpse looted with no kill record, once, open world only (in dungeons every kill
+  is already counted, hidden); worked out the same way from the saved events at login.
+- `server/build_site.py`: a player's Kills (Characters tab) the same. Mob kills and drop rates already counted
+  looted corpses.
+- Tests: harness `combat_log` (10 s checks, a fight blocking it, then on after the fight, the record) and new
+  `looted_kills`; `test_flow.py` (Tester: 8 kills). Installed in Lokiy's game folder, /admin zip (0.7.0 zip in
+  `~/forever-backups/zips/`), site rebuilt.

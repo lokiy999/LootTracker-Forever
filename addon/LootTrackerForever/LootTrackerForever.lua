@@ -4,7 +4,7 @@
 -- DRAFT: replayed against real LootProbe data, but this addon itself hasn't run in game yet (TODO 4.7).
 
 local ADDON = "LootTrackerForever"
-local VERSION = "0.7.0"
+local VERSION = "0.7.1"
 
 local issecret = issecretvalue or function() return false end
 
@@ -29,6 +29,9 @@ local touched, touchedAt = nil, -100  -- the last bag item clicked or used: what
 local disenchanted                    -- that item, once a disenchant cast finished
 local lastSpell, lastSpellAt = nil, -100
 local lastKill, lastKillTime
+-- "npc:g" of every kill and counted corpse: a corpse looted without a kill record (someone else's killing blow, or none
+-- at all) still counts as a kill in the window, once (0.7.1). Dungeons not: there every kill counts, hidden.
+local killKeys = {}
 local window, line1, line2, line3
 local logState           -- the combat log: "on", "off" (should be on but isn't), "skip" (not wanted here), nil (not checked yet)
 
@@ -161,7 +164,14 @@ local function onLootReady()
 		-- Pick pocketing leaves the mob alive, so its real corpse must still count later
 		if not (ev.how and ev.src == "mob") then seen[guid] = true end
 		add(ev)
-		if ev.src == "mob" and not ev.how then db.stats.corpses = db.stats.corpses + 1 end
+		if ev.src == "mob" and not ev.how then
+			db.stats.corpses = db.stats.corpses + 1
+			local key = (ev.npc or "?") .. ":" .. (ev.g or "?")
+			if not ev.inst and ev.g and not killKeys[key] then
+				killKeys[key] = true
+				db.stats.kills = (db.stats.kills or 0) + 1
+			end
+		end
 		db.stats.items = db.stats.items + #ev.items
 		db.stats.copper = db.stats.copper + (ev.copper or 0)
 	end
@@ -184,6 +194,8 @@ local function onPartyKill(killer, victim)
 	if not guid or (kind ~= "Creature" and kind ~= "Vehicle") then return end
 	local t = taps[guid]
 	local ev = { type = "kill", npc = id, g = tail, name = t and t.name }
+	local counted = killKeys[(id or "?") .. ":" .. (tail or "?")]
+	killKeys[(id or "?") .. ":" .. (tail or "?")] = true
 	ev.by = killerGuid == myGuid and "me" or (killerKind == "Player" and "party" or "pet")
 	if t then ev.tap = t.denied and 0 or 1 end
 	local size = plain(GetNumGroupMembers())
@@ -191,7 +203,7 @@ local function onPartyKill(killer, victim)
 	if GetTime() - lastXp < KILL_XP_WINDOW then ev.xp = 1 end
 	add(ev)
 	lastKill, lastKillTime = ev, GetTime()
-	db.stats.kills = (db.stats.kills or 0) + 1
+	if not counted then db.stats.kills = (db.stats.kills or 0) + 1 end
 	refresh()
 	if C_Timer and CanLootUnit then
 		C_Timer.After(LOOT_CHECK_DELAY, function()
@@ -563,12 +575,22 @@ end
 local function countStats()
 	local s = { kills = 0, corpses = 0, items = 0, copper = 0 }
 	local prefix = myGuid .. ":"
+	killKeys = {}
 	for _, ev in ipairs(db.events) do
 		if ev.id and ev.id:sub(1, #prefix) == prefix then
+			local key = (ev.npc or "?") .. ":" .. (ev.g or "?")
 			if ev.type == "kill" then
-				s.kills = s.kills + 1
+				if not (ev.g and killKeys[key]) then s.kills = s.kills + 1 end
+				if ev.g then killKeys[key] = true end
 			elseif ev.type == "loot" then
-				if ev.src == "mob" and not ev.how then s.corpses = s.corpses + 1 end
+				if ev.src == "mob" and not ev.how then
+					s.corpses = s.corpses + 1
+					-- a corpse looted with no kill record counts as a kill too (open world, once)
+					if not ev.inst and ev.g and not killKeys[key] then
+						killKeys[key] = true
+						s.kills = s.kills + 1
+					end
+				end
 				s.items = s.items + #(ev.items or {})
 				s.copper = s.copper + (ev.copper or 0)
 			end
@@ -582,11 +604,38 @@ end
 -- logging off again when you leave, so LootTracker's last retry comes after Chronicle's last one (30 s). Battlegrounds
 -- aren't logged. If logging stays off where it should be on, the window says so in red and chat says it once; in an
 -- instance LootTracker then turns it on itself.
+-- 0.7.1: in play it went off without a loading screen and the check couldn't turn it back on, maybe because of a
+-- fight. So: a check every 10 s, another try as soon as a fight ends, and `settings.logHistory` (the last
+-- LOG_HISTORY switches: off, on, failed, with combat and instance) to find out what really happens.
 local LOG_RETRIES = { 1, 3, 6, 10, 15, 20, 30, 35, 45 }
-local LOG_CHECK = 30          -- seconds between checks
-local LOG_GRACE = 2           -- checks in a row it may be off before the warning (others may still be switching)
+local LOG_CHECK = 10          -- seconds between checks
+local LOG_GRACE = 3           -- checks in a row it may be off before the warning (others may still be switching)
+local LOG_HISTORY = 40
 local CHRONICLE = "ChronicleCompanionForever"
 local logToken, logOffChecks, logWarned = 0, 0, false
+local logWasOn               -- what the last look found
+local logAfterFight = false  -- off during a fight: try again when it ends
+
+local function inCombat()
+	return InCombatLockdown and plain(InCombatLockdown()) == true
+end
+
+-- what: "off" (found off where wanted), "back" (found on again, not by LootTracker), "on" (LootTracker turned it on),
+-- "failed" (LootTracker's try didn't take), "login"; by: what made LootTracker look (check, zone, fight, login)
+local function logNote(what, by)
+	local h = db.settings.logHistory
+	if type(h) ~= "table" then h = {}; db.settings.logHistory = h end
+	local last = h[#h]
+	-- a try failing again and again is one entry, with a count
+	if last and last.what == what and what == "failed" and last.combat == (inCombat() and 1 or nil) then
+		last.n, last.last = (last.n or 1) + 1, GetServerTime()
+		return
+	end
+	local inInstance = IsInInstance and plain(IsInInstance())
+	h[#h + 1] = { t = GetServerTime(), what = what, by = by, combat = inCombat() and 1 or nil, inst = inInstance and 1 or nil,
+		zone = plain(GetRealZoneText()) }
+	while #h > LOG_HISTORY do table.remove(h, 1) end
+end
 
 local function addonLoaded(name)
 	local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
@@ -608,38 +657,60 @@ local function logWanted()
 	return true, not (plain(inInstance) and addonLoaded(CHRONICLE))
 end
 
-local function logEnsure()
-	if not logging() then pcall(LoggingCombat, true) end
+-- Switch it on if it's off; notes what happened. Returns whether it's on now.
+local function logEnsure(by)
+	if logging() then logWasOn = true; return true end
+	if logWasOn ~= false then logNote("off", by); logWasOn = false end
+	pcall(LoggingCombat, true)
+	local on = logging()
+	logNote(on and "on" or "failed", by)
+	if on then logWasOn, logAfterFight = true, false
+	elseif inCombat() then logAfterFight = true end
+	return on
 end
 
 -- After a loading screen: switch it on (outside instances), repeated, since Forever ignores it right after loading
-local function logZone()
+local function logZone(by)
 	logToken = logToken + 1
 	local token = logToken
 	local function try()
 		if token ~= logToken then return end
 		local wanted, ours = logWanted()
-		if wanted and ours then logEnsure() end
+		if wanted and ours then logEnsure(by or "zone") end
 	end
 	try()
 	for _, delay in ipairs(LOG_RETRIES) do C_Timer.After(delay, try) end
 end
 
+-- A fight ended: if a try failed during it, try again now
+local function logFightOver()
+	if not logAfterFight then return end
+	logAfterFight = false
+	local wanted = logWanted()
+	if wanted then logEnsure("fight") end
+end
+
 local function logCheck()
 	local wanted, ours = logWanted()
+	local on = logging()
+	if wanted and on and logWasOn == false then logNote("back", "check") end
+	if wanted then logWasOn = on end
 	if not wanted then
 		logState, logOffChecks = "skip", 0
-	elseif logging() then
+	elseif on then
 		logState, logOffChecks, logWarned = "on", 0, false
 	else
 		logOffChecks = logOffChecks + 1
-		if ours or logOffChecks >= LOG_GRACE then logEnsure() end
+		if logOffChecks == 1 then logNote("off", "check") end
+		if ours or logOffChecks >= LOG_GRACE then logEnsure("check") end
 		if logOffChecks >= LOG_GRACE then
 			logState = logging() and "on" or "off"
 			if not logWarned then
 				logWarned = true
 				print("|cffff5555LootTracker Forever: the combat log was off|r" ..
-					(logState == "on" and ", so it was turned back on." or " and can't be turned on.") ..
+					(logState == "on" and ", so it was turned back on." or
+						(inCombat() and " and can't be turned on during this fight; trying again when it ends." or
+							" and can't be turned on (a /reload does it).")) ..
 					" Another addon (Chronicle Companion?) may be switching it. /ltf log turns this off.")
 			end
 		end
@@ -678,7 +749,7 @@ local function start()
 	-- Mounts, pets and gear may not be loaded at PLAYER_LOGIN yet
 	for _, what in ipairs({ "mounts", "pets", "worn", "transmog" }) do snapLater(what, 5) end
 	if LoggingCombat and IsInInstance and C_Timer and C_Timer.After then
-		pcall(logZone)
+		pcall(logZone, "login")
 		C_Timer.After(LOG_CHECK, logTick)
 	end
 end
@@ -707,6 +778,7 @@ local HANDLERS = {
 	-- the combat log, after each loading screen
 	PLAYER_ENTERING_WORLD = function() if LoggingCombat and IsInInstance then logZone() end end,
 	ZONE_CHANGED_NEW_AREA = function() if LoggingCombat and IsInInstance then logZone() end end,
+	PLAYER_REGEN_ENABLED = function() if LoggingCombat and IsInInstance then logFightOver() end end,
 }
 -- Events Forever may not have: registering an unknown event raises, so these are tried one by one
 local OPTIONAL = { NEW_MOUNT_ADDED = true, NEW_PET_ADDED = true, COMPANION_LEARNED = true, PLAYER_EQUIPMENT_CHANGED = true,

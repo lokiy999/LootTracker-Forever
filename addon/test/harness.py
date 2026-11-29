@@ -196,7 +196,8 @@ def tracker():
     boss = evs[18]
     assert (boss.name, boss.ok, boss.secs, boss.inst, boss.instId) == ("VanCleef", 1, 90, "Deadmines", 36), dict(boss)
     assert db.guid == "Player-1-ABC" and evs[1].id == "Player-1-ABC:2", evs[1].id
-    assert (db.stats.kills, db.stats.corpses, db.stats.copper) == (6, 2, 62), dict(db.stats)
+    # 6 kills, plus the corpse of 600 looted without a kill record (0.7.1)
+    assert (db.stats.kills, db.stats.corpses, db.stats.copper) == (7, 2, 62), dict(db.stats)
     return lua
 
 
@@ -390,31 +391,41 @@ def collection_old_api():
 
 
 def combat_log():
-    """0.7.0: the combat log kept on outside instances, left to Chronicle Companion inside, a warning when it stays off."""
+    """0.7.0 / 0.7.1: the combat log kept on outside instances, left to Chronicle Companion inside, a warning when it stays
+    off, another try when a fight ends, and the record of switches (settings.logHistory)."""
     lua = runtime()
     lua.execute('''issecretvalue = function() return false end
       messages = {}
       print = function(s) messages[#messages + 1] = s end
-      logging_on, stuck, in_inst, inst_kind, chronicle = false, false, false, "none", true
-      LoggingCombat = function(v) if v ~= nil and not stuck then logging_on = v end; return logging_on end
+      logging_on, stuck, in_inst, inst_kind, chronicle, in_combat, fight_blocks = false, false, false, "none", true, false, false
+      LoggingCombat = function(v)
+        if v ~= nil and not stuck and not (fight_blocks and in_combat) then logging_on = v end
+        return logging_on
+      end
+      InCombatLockdown = function() return in_combat end
       IsInInstance = function() return in_inst, inst_kind end
       C_AddOns = {IsAddOnLoaded = function(n) return n == "ChronicleCompanionForever" and chronicle, true end}''')
     load(lua, "../LootTrackerForever/LootTrackerForever.lua")
     run, ev = lua.execute, lua.eval
     warnings = lambda: sum(1 for m in ev("messages").values() if "combat log was off" in m)
+    history = lambda: [(h.what, h.by, h.combat) for h in ev("LootTrackerForeverDB.settings.logHistory").values()]
     run('fire("ADDON_LOADED", "LootTrackerForever"); fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD")')
     assert ev("logging_on") is True  # switched on at login, outside an instance
+    assert history()[:2] == [("off", "login", None), ("on", "login", None)], history()
     run("run_timers(); run_timers()")
     assert warnings() == 0
-    # Chronicle Companion (or anything) keeps it off outside: two checks in a row, then one warning, not more
-    run("logging_on, stuck = false, true; run_timers(); run_timers(); run_timers()")
+    # Chronicle Companion (or anything) keeps it off outside: three checks in a row, then one warning, not more
+    run("logging_on, stuck = false, true; run_timers(); run_timers()")
+    assert warnings() == 0
+    run("run_timers(); run_timers()")
     assert warnings() == 1, list(ev("messages").values())
+    assert ("failed", "check", None) in history() and sum(1 for h in history() if h[0] == "failed") == 1  # one entry, counted
     run("stuck = false; run_timers(); run_timers()")
     assert ev("logging_on") is True
     # in an instance with Chronicle Companion: LootTracker leaves it alone at first, then turns it on and warns
     run('in_inst, inst_kind, logging_on = true, "party", false; fire("PLAYER_ENTERING_WORLD")')
     assert ev("logging_on") is False
-    run("run_timers()")
+    run("run_timers(); run_timers()")
     assert ev("logging_on") is False and warnings() == 1
     run("run_timers()")
     assert ev("logging_on") is True and warnings() == 2
@@ -429,6 +440,39 @@ def combat_log():
     assert ev("logging_on") is False and warnings() == 2 and ev("LootTrackerForeverDB.settings.log") is False
     run('SlashCmdList.LOOTTRACKERFOREVER("log")')
     assert ev("logging_on") is True and ev("LootTrackerForeverDB.settings.log") is True
+    # 0.7.1: switched off during a fight, and the game refuses it until the fight ends: tried again right after
+    run("run_timers(); logging_on, in_combat, fight_blocks = false, true, true; run_timers()")
+    assert ev("logging_on") is False and ("failed", "check", 1) in history(), history()
+    run('in_combat = false; fire("PLAYER_REGEN_ENABLED")')
+    assert ev("logging_on") is True and history()[-1] == ("on", "fight", None), history()
+    assert len(history()) <= 40
+
+
+def looted_kills():
+    """0.7.1: a corpse looted with no kill record counts as a kill in the window, once; not in dungeons; after a reload too."""
+    lua = runtime()
+    lua.execute('issecretvalue = function() return false end')
+    load(lua, "../LootTrackerForever/LootTrackerForever.lua")
+    run, ev = lua.execute, lua.eval
+    M = "Player-1-ABC"
+    run('fire("ADDON_LOADED", "LootTrackerForever"); fire("PLAYER_LOGIN")')
+    # someone else's killing blow (no PARTY_KILL), looted by us: a kill
+    run('''loot = {{link="|cff|Hitem:2589:::|h[Linen]|h|r", count=1, q=1, guid="Creature-0-1-2-3-2791-00A1"}}
+           fire("LOOT_READY", true); fire("LOOT_CLOSED")''')
+    assert ev("LootTrackerForeverDB.stats.kills") == 1
+    # our kill, then its corpse: still one
+    run(f'''time_now = time_now + 5; fire("PARTY_KILL", "{M}", "Creature-0-1-2-3-2791-00A2")
+           loot = {{{{link="|cff|Hitem:2589:::|h[Linen]|h|r", count=1, q=1, guid="Creature-0-1-2-3-2791-00A2"}}}}
+           fire("LOOT_READY", true); fire("LOOT_CLOSED")''')
+    assert ev("LootTrackerForeverDB.stats.kills") == 2
+    # a dungeon corpse: its kill was already counted (hidden), so not again
+    run('''GetInstanceInfo = function() return "Uldaman", "party", 1, "Normal", 5, 0, false, 70 end
+           loot = {{link="|cff|Hitem:2589:::|h[Linen]|h|r", count=1, q=1, guid="Creature-0-1-2-3-4856-00A3"}}
+           fire("LOOT_READY", true); fire("LOOT_CLOSED")''')
+    assert ev("LootTrackerForeverDB.stats.kills") == 2 and ev("LootTrackerForeverDB.stats.corpses") == 3
+    # after a reload the count comes from the saved events: the same
+    run('fire("PLAYER_LOGIN")')
+    assert ev("LootTrackerForeverDB.stats.kills") == 2, ev("LootTrackerForeverDB.stats.kills")
 
 
 def probe():
@@ -455,6 +499,8 @@ if __name__ == "__main__":
     collection()
     collection_old_api()
     combat_log()
+    looted_kills()
     probe()
-    print("ok: tracker, gathering, characters, secret values, collection, collection on the old API, combat log, probe")
+    print("ok: tracker, gathering, characters, secret values, collection, collection on the old API, combat log, "
+          "looted kills, probe")
     sys.exit(0)

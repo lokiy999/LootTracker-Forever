@@ -14,7 +14,8 @@ LootTrackerForeverDB = {
   addon = "0.6.1", interface = 16001,
   seq = 12,                 -- last event number used
   session = 3,              -- logins so far
-  settings = { ... },       -- window position, hidden, log = false after /ltf log (0.7.0); not read by the site
+  settings = { ... },       -- window position, hidden, log = false after /ltf log (0.7.0), logHistory (0.7.1: the
+                            -- last 40 combat log switches, { t, what, by, combat, inst, zone, n }); not read by the site
   stats = { ... },          -- the current character's window totals, worked out from its events; not read by the site
   events = { ... },         -- oldest first
   collection = { ... },     -- 0.6.0: per character, what it has learned and wears (below)

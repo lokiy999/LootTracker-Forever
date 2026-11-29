@@ -211,7 +211,10 @@ def build(evs, info=None):
             d["inst"] = inst_name[d["instId"]]
 
     # The same corpse can be looted twice (a reload, two group members): one kill, everything it dropped
-    looted ={(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}
+    looted = {(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}
+    # A corpse looted with no kill record (someone else's killing blow, or none) is a kill for its looter too, in the
+    # open world (Lokiy, 2026-11-29); in dungeons every kill is already in the player's count, hidden
+    killed = {(e["npc"], e.get("g")) for e in evs if e["type"] == "kill" and e.get("npc")}
     counted = set()
     for e in evs:
         p = players.setdefault(e["uploader"], {"name": e["uploader"], **info.get(e["uploader"], {}), "kills": 0,
@@ -284,6 +287,8 @@ def build(evs, info=None):
             if fresh:
                 z["corpses"] += 1
                 p["corpses"] += 1
+                if not ins and e.get("g") and key not in killed:
+                    p["kills"] += 1
                 totals["corpses"] += 1
                 totals["kills"] += 1
                 if ins:

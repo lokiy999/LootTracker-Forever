@@ -265,8 +265,9 @@ def main():
         # 2 corpses each, not 6; plus one empty kill of each player's; plus Wowhead's corpse, once
         assert d["totals"]["corpses"] == 7 and d["uploaders"] == 6 and d["totals"]["kills"] == 10, d["totals"]
         assert {"Alt-Testrealm", "Player-1-Nameless", "Fourth-Testrealm"} <= {p["name"] for p in d["players"]}
-        # hidden dungeon kills count for the player only, never for a mob
-        assert next(p for p in d["players"] if p["name"] == "Tester-Testrealm")["kills"] == 7
+        # hidden dungeon kills count for the player only, never for a mob; and since 0.7.1 a corpse the player looted
+        # with no kill record (A2: 7 kill events + 1) is a kill of theirs too
+        assert next(p for p in d["players"] if p["name"] == "Tester-Testrealm")["kills"] == 8
         hog = d["mobs"][0]
         assert (hog["id"], hog["kills"], hog["corpses"], hog["empty"], hog["copper"]) == (448, 9, 6, 3, 600), hog
         zombie = next(m for m in d["mobs"] if m["id"] == 1502)
