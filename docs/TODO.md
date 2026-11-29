@@ -100,3 +100,41 @@ Background (research 2026-11-04):
       crafting recorded (Bolt of Woolen Cloth with its recipe). Found: a corpse opened right after a disenchant was
       saved as part of it, twice; fixed in 0.5.1, and the site repairs 0.5.0's records. Left: a skinning / herb / mining
       skill on a new upload.
+
+## 8. Combat logs: every mob that died, dungeons included (plan, Lokiy's go 2026-11-29)
+
+Why: in dungeons the game hides from addons which mob died (`hidden = 1`), so dungeon mobs only show looted corpses.
+The game's own combat log file (`_forever_\Logs\WoWCombatLog-*.txt`) names every death. Chronicle Forever works this
+way: its addon only calls `LoggingCombat(true)` in instances, and its desktop app uploads the file.
+
+Checked on Lokiy's 2026-11-28 log (28 MB, a dungeon evening):
+- `UNIT_DIED,…,Creature-0-7083-2970-47697-263055-00100B4A00,"Crab",0x10a28,…`: 378 mob deaths, each with NPC ID and
+  name. LootTracker saved 376 kills in the same hours, all hidden.
+- **No exact match with LootTracker's IDs:** the log has a mob's real spawn ID (`00100B4A00`), addons get a scrambled
+  one (`g = "53D24729E9"`); 0 of 105 loot records matched. Matching is by NPC ID + time instead. The log's full GUIDs
+  are unique, so the same death in two players' logs counts once.
+- Times are the PC's local time without a time zone; read as local, the log's last kill and the addon's are 1 s apart.
+- 368 of the 378 deaths also have a `PARTY_KILL` line (ours or the group's). The rest died to someone else nearby.
+- Size: 25–35 MB per session, the upload cap is 32 MB (server.py and Caddy).
+
+Steps:
+- [ ] 8.1 Addon: combat logging always on (Lokiy). At login and after each loading screen, `LoggingCombat(true)`,
+      repeated a few times like Chronicle Companion does (Forever ignores it right after a loading screen). A
+      `/ltf log` toggle, on by default; the window shows whether it's logging.
+- [ ] 8.2 **(Lokiy)** Chronicle Companion turns logging *off* outside instances, so the two addons would undo each
+      other. Choose: disable Chronicle Companion (LootTracker keeps logging on everywhere, incl. Advanced Combat
+      Logging, which Chronicle's parser wants; Chronicle Sidekick keeps uploading the same files), or keep it and
+      have LootTracker log only outside instances.
+- [ ] 8.3 Upload page: accept a `WoWCombatLog*.txt`. The **browser** reads it on the PC (streamed, any size) and
+      sends only mob deaths: time (local → UTC by the browser), NPC ID, name, full GUID, zone / instance from
+      `ZONE_CHANGE`, and whether a `PARTY_KILL` came with it. Group members' names and everything else never leave
+      the PC, and the upload stays small.
+- [ ] 8.4 Server: `validate.py` checks that upload (IDs, times, sizes, Forever's build in `COMBAT_LOG_VERSION`); it's
+      kept like any upload and reviewed / auto-approved the same way.
+- [ ] 8.5 `build_site.py`: a death in the log counts as a kill only with a `PARTY_KILL` (ours or the group's), each
+      GUID once. **Instances first:** these become the dungeon mobs' kills (Mobs tab, Instances → mobs). Open world:
+      the addon already has ~98%; a log death without an addon kill of the same NPC within a few seconds fills a gap.
+      Drop rates stay per looted corpse (as in 2026-11-22 "every kill"), since loot can't be matched to a log death.
+- [ ] 8.6 Tests (`test_flow.py`, a small made-up log), FORMAT.md / FINDINGS.md, the upload guide on the page.
+- [ ] 8.7 **(Lokiy)** Upload the four logs from 11-26 to 11-28 and check dungeon mobs on the site.
+- Later, maybe: the log also has who dealt damage, so "kills you helped with" would be possible.
