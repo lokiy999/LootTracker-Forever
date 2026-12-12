@@ -60,7 +60,7 @@ Background (research 2026-11-04):
 - [ ] 4.3 Record each event with time, zone and instance: kills, loot from mobs (with NPC ID), chests/nodes/objects,
       copper, rolls and master-loot handouts, quest rewards (optional). **Draft: kills, loot, chests, copper, rolls, handouts, boss fights; replayed on the real session. No quest rewards.**
 - [ ] 4.4 Count each corpse once (GUID within the session). **Draft.**
-- [ ] 4.5 Safe under the combat restrictions: no errors in boss fights; process data out of combat where needed. **Draft: tested with fake secret values; needs a real boss fight.**
+- [x] 4.5 Safe under the combat restrictions: no errors in boss fights; process data out of combat where needed. **Raid tested (2026-12-12 upload, addon 0.7.1): Onyxia (1 kill, 2 wipes) and Hyjal Summit (3 boss kills, 16 wipes), no errors recorded.**
 - [ ] 4.6 Small in-game window: session stats and "data ready to upload". **Draft.**
 - [ ] 4.7 **(Lokiy)** Test the full addon in game and send a save file (needed for step 5).
 
