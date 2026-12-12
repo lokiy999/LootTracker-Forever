@@ -124,11 +124,9 @@ Steps:
       screen, `/ltf log` toggle, the window's third line shows it. **Not run in game yet.**
 - [x] 8.2 **(Lokiy, 2026-11-29)** Keep Chronicle Companion; LootTracker logs outside instances (and in instances
       when Chronicle Companion isn't loaded), and warns when logging stays off: red in the window, once in chat.
-- [ ] 8.2b **(Lokiy)** In game with 0.7.0: does the window say "Combat log on" in the open world and in a dungeon,
-      and does it stay on after leaving a dungeon (Chronicle Companion's "off")? Any red "Combat log OFF"?
-      2026-11-29: red twice (Badlands, Tanaris): off without a loading screen, the check couldn't turn it on. 0.7.1
-      retries after fights and keeps `settings.logHistory`. **Next:** play with 0.7.1, upload, Claude reads the
-      record and fixes the cause.
+- [x] 8.2b **Dropped (Lokiy, 2026-12-12):** the switching broke Lokiy's raid logs; 0.7.2 removes it completely.
+      LootTracker never touches the combat log; logging is up to Lokiy / Chronicle Companion. (Was: red twice on
+      2026-11-29, off without a loading screen; 0.7.1 retried after fights.)
 - [x] 8.3 Upload page: accepts a `WoWCombatLog*.txt`, read in the browser; only mob deaths are sent (2026-11-29).
 - [x] 8.4 Server: `validate.py` checks combat log uploads; reviewed / auto-approved like any upload; the admin
       preview lists their mobs ("N died").

@@ -391,61 +391,22 @@ def collection_old_api():
 
 
 def combat_log():
-    """0.7.0 / 0.7.1: the combat log kept on outside instances, left to Chronicle Companion inside, a warning when it stays
-    off, another try when a fight ends, and the record of switches (settings.logHistory)."""
+    """0.7.2: LootTracker never touches the combat log (0.7.0 / 0.7.1 did; Lokiy: it broke raid logs), whatever
+    happens, and the settings those versions left are cleared."""
     lua = runtime()
     lua.execute('''issecretvalue = function() return false end
-      messages = {}
-      print = function(s) messages[#messages + 1] = s end
-      logging_on, stuck, in_inst, inst_kind, chronicle, in_combat, fight_blocks = false, false, false, "none", true, false, false
-      LoggingCombat = function(v)
-        if v ~= nil and not stuck and not (fight_blocks and in_combat) then logging_on = v end
-        return logging_on
-      end
-      InCombatLockdown = function() return in_combat end
-      IsInInstance = function() return in_inst, inst_kind end
-      C_AddOns = {IsAddOnLoaded = function(n) return n == "ChronicleCompanionForever" and chronicle, true end}''')
+      calls = 0
+      LoggingCombat = function(v) calls = calls + 1; return false end
+      IsInInstance = function() return false, "none" end
+      InCombatLockdown = function() return false end
+      LootTrackerForeverDB = {settings = {log = false, logHistory = {{t = 1, what = "off"}}}}''')
     load(lua, "../LootTrackerForever/LootTrackerForever.lua")
-    run, ev = lua.execute, lua.eval
-    warnings = lambda: sum(1 for m in ev("messages").values() if "combat log was off" in m)
-    history = lambda: [(h.what, h.by, h.combat) for h in ev("LootTrackerForeverDB.settings.logHistory").values()]
-    run('fire("ADDON_LOADED", "LootTrackerForever"); fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD")')
-    assert ev("logging_on") is True  # switched on at login, outside an instance
-    assert history()[:2] == [("off", "login", None), ("on", "login", None)], history()
-    run("run_timers(); run_timers()")
-    assert warnings() == 0
-    # Chronicle Companion (or anything) keeps it off outside: three checks in a row, then one warning, not more
-    run("logging_on, stuck = false, true; run_timers(); run_timers()")
-    assert warnings() == 0
-    run("run_timers(); run_timers()")
-    assert warnings() == 1, list(ev("messages").values())
-    assert ("failed", "check", None) in history() and sum(1 for h in history() if h[0] == "failed") == 1  # one entry, counted
-    run("stuck = false; run_timers(); run_timers()")
-    assert ev("logging_on") is True
-    # in an instance with Chronicle Companion: LootTracker leaves it alone at first, then turns it on and warns
-    run('in_inst, inst_kind, logging_on = true, "party", false; fire("PLAYER_ENTERING_WORLD")')
-    assert ev("logging_on") is False
-    run("run_timers(); run_timers()")
-    assert ev("logging_on") is False and warnings() == 1
-    run("run_timers()")
-    assert ev("logging_on") is True and warnings() == 2
-    # in an instance without Chronicle Companion: LootTracker turns it on itself, no warning
-    run('chronicle, logging_on = false, false; fire("PLAYER_ENTERING_WORLD"); run_timers()')
-    assert ev("logging_on") is True and warnings() == 2
-    # battlegrounds: never switched on, never a warning
-    run('inst_kind, logging_on = "pvp", false; fire("PLAYER_ENTERING_WORLD"); run_timers(); run_timers(); run_timers()')
-    assert ev("logging_on") is False and warnings() == 2
-    # /ltf log: hands off, no warnings; again: back on
-    run('in_inst, inst_kind = false, "none"; SlashCmdList.LOOTTRACKERFOREVER("log"); fire("PLAYER_ENTERING_WORLD"); run_timers(); run_timers(); run_timers()')
-    assert ev("logging_on") is False and warnings() == 2 and ev("LootTrackerForeverDB.settings.log") is False
-    run('SlashCmdList.LOOTTRACKERFOREVER("log")')
-    assert ev("logging_on") is True and ev("LootTrackerForeverDB.settings.log") is True
-    # 0.7.1: switched off during a fight, and the game refuses it until the fight ends: tried again right after
-    run("run_timers(); logging_on, in_combat, fight_blocks = false, true, true; run_timers()")
-    assert ev("logging_on") is False and ("failed", "check", 1) in history(), history()
-    run('in_combat = false; fire("PLAYER_REGEN_ENABLED")')
-    assert ev("logging_on") is True and history()[-1] == ("on", "fight", None), history()
-    assert len(history()) <= 40
+    lua.execute('''fire("ADDON_LOADED", "LootTrackerForever"); fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD")
+      fire("ZONE_CHANGED_NEW_AREA"); fire("PLAYER_REGEN_ENABLED"); for _ = 1, 10 do run_timers() end
+      SlashCmdList.LOOTTRACKERFOREVER("log")''')
+    assert lua.eval("calls") == 0, lua.eval("calls")
+    assert lua.eval("LootTrackerForeverDB.settings.log") is None
+    assert lua.eval("LootTrackerForeverDB.settings.logHistory") is None
 
 
 def looted_kills():

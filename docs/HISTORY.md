@@ -430,3 +430,17 @@ no killer, someone else's killing blow), and Lokiy wants looted corpses to count
   is a product there, not a craftable reagent).
 - Checked on a throwaway copy of the service with the live database; page deployed (live copy in
   `~/forever-backups/craft-index.html.bak-2026-11-29b`).
+
+## 2026-12-12: Addon 0.7.2, combat log switching removed
+
+Lokiy: the switching (0.7.0 / 0.7.1) broke their raid logs. Removed completely: LootTracker never calls
+`LoggingCombat`. Gone: the logging block (retries after loading screens, the 10 s check, the retry after fights,
+`settings.logHistory`), the window's third line (back to 62 px), the `PLAYER_ENTERING_WORLD` /
+`ZONE_CHANGED_NEW_AREA` / `PLAYER_REGEN_ENABLED` handlers and `/ltf log`. At login 0.7.2 clears `settings.log` and
+`settings.logHistory`. Kept: looted corpses counted as kills (0.7.1), and combat log uploads on the site (they read
+whatever log the game wrote, switched on by Lokiy or Chronicle Companion).
+- `site/upload/index.html`: the guide no longer says the addon keeps logging on, and says where Chronicle Sidekick
+  moves logs (`_forever_\ChronicleSidekick\`).
+- `addon/test/harness.py` `combat_log`: login, loading screens, a fight, timers and `/ltf log` call `LoggingCombat`
+  0 times, and the old settings are cleared.
+- Installed in Lokiy's game folder and as the /admin zip (0.7.1 zip in `~/forever-backups/zips/`).
