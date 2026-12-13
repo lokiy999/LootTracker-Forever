@@ -475,3 +475,11 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - `craft/test_craft.py`: TSM players and CraftProfit learned end up in `known` by first name; the shopping list still
   doesn't leak. Passed on the server. Database backed up first (`~/forever-backups/craft.db.bak-2026-12-13`),
   service restarted by its PID, page checked in Chrome.
+
+## 2026-12-13: What to craft: every recipe your characters know
+- Lokiy asked for What to craft to be up to date after the alchemy refresh. It only used TSM's recipe list; now it
+  takes every recipe in `known` (TSM and CraftProfit together, as on All recipes): 206 craftable items instead of
+  192, alchemy 12 instead of 9. Each row says who knows the recipe and shows the cooldown where there is one; the
+  note says a character's list updates only after they open the profession window and the files are uploaded again.
+- Lokiy's CraftProfit upload of today (1591 prices) held only Lokiy's recipes, so Udolamin's alchemy list is still
+  the one from 29 Nov (12 recipes).

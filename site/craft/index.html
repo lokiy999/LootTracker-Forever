@@ -1209,14 +1209,14 @@ function planRows() {
   for (const r of T.data.ledger.sales || []) if (r.source === "Auction" && r.time >= since) add(sold, itemId(r.itemString), r.quantity * r.n);
   for (const k of ["expired", "cancelled"]) for (const r of T.data.ledger[k] || []) if (r.time >= since) add(failed, itemId(r.itemString), (r.quantity || 1) * r.n);
   for (const r of T.data.inventory || []) add(r.place === "auction" ? posted : stock, r.item, r.qty);
-  const seen = new Set(), days = +P.days, rows = [];
-  for (const c of T.data.crafts || []) {
-    const rec = C.data.bySpell[c.spell];
+  const seen = new Set(), days = +P.days, rows = [], known = knownBy();
+  for (const spell of known.keys()) {
+    const rec = C.data.bySpell[spell];
     if (!rec?.item || seen.has(rec.item)) continue;
     seen.add(rec.item);
     const s = catSummary(rec), id = rec.item, n = sold[id] || 0, f = failed[id] || 0, perDay = n / SALE_DAYS;
     const have = (posted[id] || 0) + (stock[id] || 0), make = Math.max(0, Math.ceil(perDay * days) - have);
-    rows.push({ rec, s, id, n, f, perDay, have, posted: posted[id] || 0, stock: stock[id] || 0, make,
+    rows.push({ rec, s, id, n, f, perDay, who: known.get(spell), have, posted: posted[id] || 0, stock: stock[id] || 0, make,
       crafts: Math.ceil(make / (rec.makes || 1)), daily: s.profit != null ? s.profit * perDay : null,
       through: n + f ? n / (n + f) : null });
   }
@@ -1232,7 +1232,7 @@ function planView() {
   const losing = rows.filter((r) => r.n > 0 && r.s.profit != null && r.s.profit <= 0);
   const untested = rows.filter((r) => r.n === 0 && r.s.profit > 0 && !r.s.c.missing.length).sort((a, b) => b.s.profit - a.s.profit).slice(0, 15);
   const rough = (r) => r.s.c.rough || r.s.sell?.src === "Wowhead" ? ' <span class="small" title="Uses Wowhead\'s average AH price somewhere">≈</span>' : "";
-  const line = (r, extra) => `<tr><td>${catLink(r.id)}${rough(r)}<div class="small">${esc(r.rec.profession)}${r.rec.makes > 1 ? ` · makes ${r.rec.makes}` : ""}</div></td>
+  const line = (r, extra) => `<tr><td>${catLink(r.id)}${rough(r)}<div class="small">${esc(r.rec.profession)}${r.rec.makes > 1 ? ` · makes ${r.rec.makes}` : ""}${r.rec.cooldown ? ` · ⏱ ${esc(r.rec.cooldown)} cooldown` : ""}${r.who?.length ? ` ·${knownPill(r.who)}` : ""}</div></td>
       <td class="num">${signed(r.s.profit)}<div class="small">sells ${fmt(r.s.sell?.price)} ${srcTag(r.s.sell?.src, r.s.sell)}</div></td>${extra}</tr>`;
   const sellTable = selling.length ? `<div class="card"><table><thead><tr><th>Item</th><th class="num">Profit each</th>
       <th class="num">Sold (${SALE_DAYS} days)</th><th class="num">Sell-through</th><th class="num">On AH · in bags</th>
@@ -1254,7 +1254,8 @@ function planView() {
       <label class="small"><input type="checkbox" data-plan="untested"${P.untested ? " checked" : ""}> show recipes you haven't sold yet</label></div>
     ${dataAge(true)}
     <h2>Worth making: they sell, at a profit</h2>${sellTable}${loseNote}${tryTable}
-    <p class="note">From the ${T.data.crafts.length} recipes your characters know (TSM). Sold = your auction sales in the last
+    <p class="note">From the ${knownBy().size} recipes your characters know (TSM and CraftProfit uploads; a character's
+      list updates once they open the profession window and you upload again). Sold = your auction sales in the last
       ${SALE_DAYS} days; sell-through = sold ÷ (sold + expired + cancelled). Make now = sales for the chosen days − what's on
       the AH and in your bags, bank and mail (as of your last upload). Profit a day = profit each × sales a day. Prices as on All recipes.</p>`;
 }
