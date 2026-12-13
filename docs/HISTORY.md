@@ -444,3 +444,34 @@ whatever log the game wrote, switched on by Lokiy or Chronicle Companion).
 - `addon/test/harness.py` `combat_log`: login, loading screens, a fight, timers and `/ltf log` call `LoggingCombat`
   0 times, and the old settings are cleared.
 - Installed in Lokiy's game folder and as the /admin zip (0.7.1 zip in `~/forever-backups/zips/`).
+
+## 2026-12-13: Crafting calculator: every alchemy recipe, current amounts, who knows what
+Lokiy: "all alchemy recipes in there so that I can calculate which recipes will be worth crafting."
+- The recipe database already had alchemy (185, Wowhead Forever 25 Nov), but Wowheads Forever data has changed
+
+## 2026-12-13: Crafting calculator: every alchemy recipe, current amounts, who knows what
+Lokiy: "all alchemy recipes in there so that I can calculate which recipes will be worth crafting."
+- The recipe database already had alchemy (185, Wowhead Forever 25 Nov), but Wowhead's Forever data has changed
+  since: refreshed the alchemy part (`craft/catalog.json`, 186 recipes). New: Blessed Moonwell Water (spell 1277779,
+  quest). About 30 recipes changed, mostly smaller amounts: the four 300 flasks need 20 + 6 herbs instead of 30 + 10,
+  Major / Superior Mana Potion 2 + 1 / 1 + 1, several Forever elixirs one herb less and Crystal Vial instead of
+  Imbued Vial; skill levels of the Discolored Healing Potions and Alchemist's Stone (275) moved. Tailoring and
+  Enchanting were left as they were (still 25 Nov).
+- `craft/import_wowhead.py --merge alchemy.json`: refreshes only the professions given and keeps the rest. The
+  browser tool hands back only ~1000 characters at a time, so the list was read in a compact form (spell, skill,
+  colours, product, reagents, source, training cost, base 36) and turned back into Wowhead's form.
+- Who knows which recipe: `server.py` keeps a `known` table (spell, first name, TSM / CraftProfit) from TSM's
+  `players` per recipe and CraftProfit's `learned` list per character (`craftprofit.py read_learned`); `GET
+  /craft/api/tsm` returns `known` = {spell: [names]}. Old uploads were read again once (database version 4). The
+  CraftProfit reader still keeps nothing else (no shopping list or settings). Udolamin's alchemy recipes are as of
+  the last uploads (29 Nov).
+- `site/craft/` All recipes: the names of the characters who know a recipe instead of "known" (also on Skill-up); a
+  cooldown mark on transmutes and Mooncloth (profit is per cooldown); column headers sort (recipe, skill, cost, sells
+  for, profit), plus "Sells for" in the sort list; "part missing" on a cost with an unpriced reagent and "no price"
+  when there is nothing to sell at, with the count of recipes hidden for that; a recipe without an item says
+  "no item" (it said "enchant" for alchemy too); "only learnable" keeps recipes a character knows; up to 300 rows at
+  once (all of one profession). Profession, sort and the three filters are remembered in the browser. Skill and Cost
+  sort low first, and now say so (they said "high first").
+- `craft/test_craft.py`: TSM players and CraftProfit learned end up in `known` by first name; the shopping list still
+  doesn't leak. Passed on the server. Database backed up first (`~/forever-backups/craft.db.bak-2026-12-13`),
+  service restarted by its PID, page checked in Chrome.

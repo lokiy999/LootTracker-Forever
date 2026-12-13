@@ -43,7 +43,8 @@ TradeSkillMasterDB = {{
 ["c@Lokiy Volaurin - Normal@internalData@auctionSaleHints"] = {{ ["Runecloth Reagent Bag\001i:254079\0011\00133500"] = 1795400200 }},
 ["g@ @internalData@vendorItems"] = {{ ["i:14341"] = 5000, ["i:2604"] = 50 }},
 ["f@Horde - Normal@internalData@crafts"] = {{
-["c:18405"] = {{ ["mats"] = {{ ["i:14048"] = 5, ["i:249409"] = 2, ["i:8170"] = 2, ["i:14341"] = 1, ["i:249430"] = 4 }}, ["numResult"] = 1, ["name"] = "Runecloth Bag" }},
+["c:18405"] = {{ ["mats"] = {{ ["i:14048"] = 5, ["i:249409"] = 2, ["i:8170"] = 2, ["i:14341"] = 1, ["i:249430"] = 4 }}, ["numResult"] = 1, ["name"] = "Runecloth Bag",
+  ["players"] = {{ ["Lokiy Volaurin"] = {{ ["maxRecipeQuality"] = 1 }} }} }},
 {extra_craft}
 }},
 }}
@@ -184,7 +185,10 @@ def main():
         assert c["prices"]["14047"] == [498, "mv", 1000, saved - 120 * 60], c["prices"]
         assert c["prices"]["4338"] == [480, "min", 90, saved - 10 * 60], c["prices"]
         assert c["prices"]["7064"] == [4499, "min", 5, saved], c["prices"]
-        assert "Secretname" not in json.dumps(t) and "Runecloth Bag" not in json.dumps(c), "names or the shopping list leaked"
+        assert "Runecloth Bag" not in json.dumps(c), "the shopping list leaked"
+        # who knows what: TSM's players and CraftProfit's learned (1sp = 2329, 2g2 = 3170), by first name
+        assert up["learned"] == {"Secretname": 2}, up
+        assert t["known"] == {"18405": ["Lokiy"], "2329": ["Secretname"], "3170": ["Secretname"]}, t["known"]
         # an older file (another computer) doesn't undo a newer scan; a newer one updates
         status, up = call("/craft/api/tsm/craftprofit", cp_file(saved - 86400, {4338: (999, 1, 0)}, {}))
         assert status == 200 and up["updated"] == 0, up
@@ -207,7 +211,8 @@ def main():
         assert t["craftprofit"]["prices"]["4338"][0] == 470 and len(t["craftprofit"]["uploads"]) == 3, t["craftprofit"]
         print("ok: recipes, merge, repeat upload, overlapping upload, recipe check, inventory and its save time, "
               "TSM recipes, vendor prices and auction posts, profession levels, saved page state, refused uploads, "
-              "CraftProfit prices (market value / lowest buyout, newer wins, refused formats, no names)")
+              "CraftProfit prices (market value / lowest buyout, newer wins, refused formats, no shopping list), "
+              "known recipes by character")
     finally:
         proc.terminate()
         proc.wait()

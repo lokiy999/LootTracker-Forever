@@ -9,6 +9,9 @@ and in the browser console run
                           sell: (x.jsonequip || {}).sellprice}]))}))
 then paste into tailoring.json (enchanting.json, alchemy.json) and run
   python3 craft/import_wowhead.py tailoring.json enchanting.json alchemy.json
+To refresh only some professions, add --merge: the other professions' recipes (and all items) stay as they are in
+catalog.json, the given lists replace their professions' recipes and update their items.
+  python3 craft/import_wowhead.py --merge alchemy.json
 
 Spells without reagents (the profession itself, Disenchant) are left out. Amounts are Wowhead's; the service still
 reports any recipe where the game (a TSM upload) says something else.
@@ -58,7 +61,13 @@ def load(path):
 
 
 def main(paths):
-    items, recipes = {}, {}
+    merge = "--merge" in paths
+    paths = [p for p in paths if p != "--merge"]
+    items, recipes, kept = {}, {}, []
+    target = os.path.join(HERE, "catalog.json")
+    if merge:
+        old = json.load(open(target, encoding="utf-8"))
+        items = {int(k): v for k, v in old["items"].items()}
     for path in paths:
         d = load(path)
         for k, x in d["items"].items():
@@ -86,11 +95,16 @@ def main(paths):
                 "source": [SOURCES.get(c, f"source {c}") for c in (s.get("source") or [])],
                 "trainer": s.get("trainingcost") or None,
             }
+    if merge:  # professions not in the given lists stay as they were
+        done = {r["profession"] for r in recipes.values()}
+        kept = [r for r in old["recipes"] if r["profession"] not in done]
     for spell, name, prof, item, learn, sources, reagents in EXTRA:
-        if spell not in recipes:
+        if spell not in recipes and not any(r["spell"] == spell for r in kept):
             recipes[spell] = {"spell": spell, "name": name, "profession": prof, "item": item, "makes": 1,
                               "reagents": {str(i): q for i, q in reagents.items()}, "learn": learn, "yellow": None, "green": None, "grey": None,
                               "source": sources or ["Pattern"], "trainer": None}
+    for r in kept:
+        recipes[r["spell"]] = r
     for spell, r in recipes.items():
         r["cooldown"] = COOLDOWNS.get(spell)
         # Wowhead lists no source for the recipes you get with the profession (Runed Copper Rod, the first elixirs)
@@ -105,8 +119,7 @@ def main(paths):
         "items": {str(i): items[i] for i in sorted(used) if i in items},
         "recipes": sorted(recipes.values(), key=lambda r: (r["profession"], r["learn"], r["name"], r["spell"])),
     }
-    path = os.path.join(HERE, "catalog.json")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
         # one recipe / item per line, so a refresh shows up as a readable diff
         f.write('{"fetched": %s, "source": %s,\n"items": {\n' % (json.dumps(out["fetched"]), json.dumps(out["source"])))
         f.write(",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in out["items"].items()))
@@ -116,7 +129,7 @@ def main(paths):
     by = {}
     for r in out["recipes"]:
         by[r["profession"]] = by.get(r["profession"], 0) + 1
-    print(f"{path}: {len(out['recipes'])} recipes {by}, {len(out['items'])} items")
+    print(f"{target}: {len(out['recipes'])} recipes {by}, {len(out['items'])} items")
 
 
 if __name__ == "__main__":

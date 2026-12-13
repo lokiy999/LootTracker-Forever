@@ -1,13 +1,14 @@
 """Reads CraftProfit.lua (WTF/Account/<account>/SavedVariables, the third-party addon CraftProfit by Vystery) as data
-with server/luadata.py; nothing is run. Only auction prices are taken: no character names, recipes, shopping list or
-settings.
+with server/luadata.py; nothing is run. Taken: auction prices, and which recipes each character has learned
+(`learned`, by first name, for the page's "known by"). Not taken: the shopping list, settings, anything else.
 
 CraftProfit writes its database in a packed form at logout (Core.lua PackDB / UnpackDB, CraftProfit 0.5.12):
   CraftProfitDB = { packed = 2, packedAt = <unix time>, realms = { ["Normal-Horde"] = {
       lastScan = <unix time of the last full AH scan>,
       prices = { "<id>.<buyout each>.<listed qty>.<minutes before packedAt>;..." },   -- lowest buyout
       mv     = { "<id>.<market value>.<units>.<minutes before packedAt>;..." },       -- depth value (cheapest 20%)
-      ... history, ladders, purchases, daily (not used) } } }
+      ... history, ladders, purchases, daily (not used) } },
+    learned = { ["<Name>-<realm or Unknown>"] = "<spell>,<spell>,..." } }   -- base 36 spell IDs
 Numbers are base 36, entries separated by ";", a few hundred per string. One realm entry per Auction House (ruleset
 and faction). Each item's price: its market value, unless that is more than a day older than its lowest buyout
 (CraftProfit refreshes market values only in its slower depth scan), else the lowest buyout. The plain (unpacked) form, { prices = { [id] = { price, qty, time } }, mv = { [id] = { mv, units, time } } },
@@ -76,8 +77,28 @@ def plain_field(value):
     return out
 
 
+def read_learned(value):
+    """learned = { [character] = "spell,spell,..." (base 36) } -> {character: [spell, ...]}. A form this reader doesn't
+    know gives nothing (prices still count): only a list of known recipes is lost."""
+    out = {}
+    if not isinstance(value, dict):
+        return out
+    for name, spells in value.items():
+        if not isinstance(name, str):
+            continue
+        if isinstance(spells, str):
+            ids = [int(s, 36) for s in spells.split(",") if re.fullmatch(r"[0-9a-z]+", s)]
+        elif isinstance(spells, dict):  # unpacked: { [spell] = true }
+            ids = [s for s, v in spells.items() if isinstance(s, int) and v]
+        else:
+            continue
+        out[name] = [s for s in ids if 0 < s < 10 ** 8]
+    return out
+
+
 def read(text):
-    """-> {"market", "lastScan", "savedAt", "prices": {id: {"price", "kind" (mv|min), "qty", "time"}}, "other": [...]}"""
+    """-> {"market", "lastScan", "savedAt", "prices": {id: {"price", "kind" (mv|min), "qty", "time"}}, "other": [...],
+    "learned": {character: [spell, ...]}}"""
     try:
         top = Parser(text).parse_file()
     except (ValueError, IndexError) as e:
@@ -124,4 +145,5 @@ def read(text):
     # One Auction House per upload: the one scanned last (factions don't share one)
     market = max(markets, key=lambda k: (markets[k]["lastScan"], len(markets[k]["prices"])))
     return {"market": market, "lastScan": markets[market]["lastScan"], "savedAt": base,
-            "prices": markets[market]["prices"], "other": sorted(k for k in markets if k != market)}
+            "prices": markets[market]["prices"], "other": sorted(k for k in markets if k != market),
+            "learned": read_learned(db.get("learned"))}

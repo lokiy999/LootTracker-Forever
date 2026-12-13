@@ -21,12 +21,14 @@ so editing it needs no restart. Wowhead Forever is leading unless Lokiy says oth
 
 ## Recipe database (all recipes)
 
-`catalog.json` holds every Tailoring, Enchanting and Alchemy recipe in WoW Forever (826, from Wowhead Forever): spell,
+`catalog.json` holds every Tailoring, Enchanting and Alchemy recipe in WoW Forever (835, from Wowhead Forever;
+alchemy refreshed 2026-12-13, the others 2026-11-25): spell,
 product and how many a craft makes, reagents and amounts, skill to learn and when it turns grey, where it's learned,
 plus each item's name, quality and Wowhead's average AH price. The service copies it into the `catalog*` tables
 whenever the file changes (no restart) and serves it at `GET /craft/api/catalog` (public) with the vendor prices TSM
 knows. The page's "All recipes" tab shows it with cost, price and profit. To refresh it, follow the steps at the top
-of `import_wowhead.py` (Wowhead refuses scripts, so the lists are saved from a browser). TSM uploads are checked
+of `import_wowhead.py` (Wowhead refuses scripts, so the lists are saved from a browser); `--merge` refreshes only
+the professions given. TSM uploads are checked
 against it too: a recipe where the game says something else is reported in the upload answer.
 
 ## Saved page state
@@ -53,7 +55,9 @@ takes **only prices** from the Auction House scanned last (`realms["Normal-Horde
 (cheapest 20% of listings), unless that is more than a day older than its lowest buyout (CraftProfit refreshes market
 values only in its depth scan), else the lowest buyout; each with its scan time. A price replaces the stored one only
 when it is at least as new (`cp_prices`); uploads are listed in `cp_uploads` and kept gzipped in `uploads/`.
-Character names, known recipes and the shopping list in the file are never stored or sent to the page.
+Its `learned` list (each character's recipes) goes to the `known` table by first name, together with TSM's
+`players` per recipe; `GET /craft/api/tsm` returns them as `known` = {spell: [names]}, shown on the page as who
+knows a recipe. The shopping list and settings in the file are never stored or sent to the page.
 `GET /craft/api/tsm` returns the prices under `craftprofit`. The page puts them after vendor and your own prices and
 before TSM and Wowhead, labelled "AH <age>", and an upload sets a calculator price when it is newer (price history).
 

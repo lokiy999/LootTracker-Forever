@@ -77,6 +77,8 @@
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
   .pill { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line);
     color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+  .thsort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+  .thsort:hover, .thsort[aria-pressed="true"] { color: var(--accent); }
   .pill.ah { color: var(--accent); } .pill.craft { color: var(--good); } .pill.vendor { color: var(--gold); }
   tr.be td { box-shadow: inset 0 1px 0 var(--gold); }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; align-items: center; }
@@ -923,7 +925,14 @@ function foundView() {
 //     crafting it instead (one level deep) when that is cheaper
 //   selling: your price, CraftProfit's AH price, your latest TSM sale (30 days, listing price), Wowhead's average
 const C = { data: null, loading: false, error: null, prof: "Tailoring", q: "", known: false, priced: true, sourced: true,
-  sort: "profit", open: null, limit: 150 };
+  sort: "profit", open: null, limit: 300 };
+// The choices on this tab stay for the next visit (this browser only)
+const CAT_KEY = "forever-craft-catalog";
+try { Object.assign(C, JSON.parse(localStorage.getItem(CAT_KEY) || "{}")); } catch { /* none saved */ }
+function saveCat() {
+  const { prof, sort, known, priced, sourced } = C;
+  localStorage.setItem(CAT_KEY, JSON.stringify({ prof, sort, known, priced, sourced }));
+}
 const TSM_DAYS = 30;
 const SKILL_COLORS = ["#ff8040", "#ffff00", "#40bf40", "#808080"];
 
@@ -1013,7 +1022,18 @@ function catSummary(rec) {
   const profit = sell ? net(sell.price) - c.each : null;
   return { c, sell, profit, margin: profit != null && sell.price ? profit / sell.price : null };
 }
-const knownSpells = () => new Set((T.data?.crafts || []).map((c) => c.spell));
+// Who knows which recipe: TSM's players and CraftProfit's learned list (both from uploads), by first name
+function knownBy() {
+  const out = new Map();
+  for (const [spell, names] of Object.entries(T.data?.known || {})) out.set(+spell, names);
+  for (const c of T.data?.crafts || []) if (!out.has(c.spell)) out.set(c.spell, []);
+  return out;
+}
+const knownSpells = () => new Set(knownBy().keys());
+function knownPill(names) {
+  const who = names.length ? names.join(", ") : "known";
+  return ` <span class="pill craft" title="${names.length ? `Known by ${esc(who)}` : "One of your characters knows this"} (TSM / CraftProfit uploads)">${esc(who)}</span>`;
+}
 function skillCell(r) {
   const grey = r.grey ? ` <span class="small" title="Gives no more skill-ups from ${r.grey}">→${r.grey}</span>` : "";
   return `${r.learn || "–"}${grey}`;
@@ -1027,31 +1047,37 @@ function catalogView() {
   if (C.error) return `<div class="card empty"><span class="err">${esc(C.error)}</span>
     <div style="margin-top:10px"><button class="btn" data-act="catload">Try again</button></div></div>`;
   if (!C.data) return '<div class="empty">Loading the recipe database…</div>';
-  const known = knownSpells(), q = C.q.trim().toLowerCase();
+  const known = knownBy(), q = C.q.trim().toLowerCase();
   let rows = C.data.recipes.filter((r) => (C.prof === "all" || r.profession === C.prof)
-    && (!C.known || known.has(r.spell)) && (!C.sourced || r.source.length)
+    && (!C.known || !T.data || known.has(r.spell)) && (!C.sourced || r.source.length || known.has(r.spell))
     && (!q || r.name.toLowerCase().includes(q) || r.reagents.some(([id]) => catName(id).toLowerCase().includes(q))))
     .map((r) => ({ r, s: catSummary(r) }));
+  const all = rows.length;
   if (C.priced) rows = rows.filter((x) => x.s.sell && !x.s.c.missing.length);
+  const hidden = all - rows.length;
   const by = { profit: (x) => x.s.profit ?? -Infinity, margin: (x) => x.s.margin ?? -Infinity, skill: (x) => -x.r.learn,
-    cost: (x) => -x.s.c.each };
+    cost: (x) => -x.s.c.each, sell: (x) => x.s.sell?.price ?? -Infinity };
+  if (C.sort !== "name" && !by[C.sort]) C.sort = "profit";
   rows.sort(C.sort === "name" ? (a, b) => a.r.name.localeCompare(b.r.name) : (a, b) => by[C.sort](b) - by[C.sort](a));
   const total = rows.length, shown = rows.slice(0, C.limit);
   const body = shown.map(({ r, s }) => {
-    const isOpen = C.open === r.spell, k = known.has(r.spell);
-    const warn = s.c.missing.length ? ' <span class="warn" title="A reagent has no price">⚠</span>'
+    const isOpen = C.open === r.spell, k = known.get(r.spell);
+    const warn = s.c.missing.length ? ` <span class="warn" title="No price for ${esc(s.c.missing.map(catName).join(", "))}: counted as 0">⚠</span>`
       : s.c.rough || s.sell?.src === "Wowhead" ? ' <span class="small" title="Uses Wowhead\'s average AH price somewhere: a rough guess for this realm">≈</span>' : "";
+    const cd = r.cooldown ? ` <span class="pill" title="Cooldown ${esc(r.cooldown)}: one craft per cooldown">⏱ ${esc(r.cooldown)}</span>` : "";
     return `<tr class="open" tabindex="0" data-cat="${r.spell}" aria-expanded="${isOpen}">
-      <td><span class="chev">›</span> <a href="${WOWHEAD}/spell=${r.spell}" data-wh-rename-link="false">${esc(r.name)}</a>${r.makes > 1 ? ` <span class="small">×${r.makes}</span>` : ""}${k ? ' <span class="pill craft" title="One of your characters knows this (TSM)">known</span>' : ""}${warn}
+      <td><span class="chev">›</span> <a href="${WOWHEAD}/spell=${r.spell}" data-wh-rename-link="false">${esc(r.name)}</a>${r.makes > 1 ? ` <span class="small">×${r.makes}</span>` : ""}${k ? knownPill(k) : ""}${cd}${warn}
         ${C.prof === "all" ? `<div class="small">${esc(r.profession)}</div>` : ""}</td>
       <td class="num">${skillCell(r)}</td><td class="small">${esc(learnFrom(r))}</td>
-      <td class="num">${gcell(s.c.each)}</td>
-      <td class="num">${r.item ? (s.sell ? `${gcell(s.sell.price)} ${srcTag(s.sell.src, s.sell)}` : "–") : '<span class="small">enchant</span>'}</td>
+      <td class="num">${gcell(s.c.each)}${s.c.missing.length ? ' <span class="pill" title="A reagent has no price">part missing</span>' : ""}</td>
+      <td class="num">${r.item ? (s.sell ? `${gcell(s.sell.price)} ${srcTag(s.sell.src, s.sell)}` : srcTag("none")) : `<span class="small">${r.profession === "Enchanting" ? "enchant" : "no item"}</span>`}</td>
       <td class="num">${s.profit == null ? "–" : signed(s.profit)}${s.margin != null ? ` <span class="small">${(s.margin * 100).toFixed(0)}%</span>` : ""}</td></tr>
       ${isOpen ? `<tr class="detail"><td colspan="6">${catDetail(r, s)}</td></tr>` : ""}`;
   }).join("");
   const profs = [["Tailoring", "Tailoring"], ["Enchanting", "Enchanting"], ["Alchemy", "Alchemy"], ["all", "All three"]];
-  const sorts = [["profit", "Profit each"], ["margin", "Margin"], ["skill", "Skill (high first)"], ["cost", "Cost (high first)"], ["name", "Name"]];
+  const sorts = [["profit", "Profit each"], ["margin", "Margin"], ["skill", "Skill (low first)"], ["cost", "Cost (low first)"],
+    ["sell", "Sells for (high first)"], ["name", "Name"]];
+  const th = (key, label, num) => `<th${num ? ' class="num"' : ""}><button class="thsort" data-act="catsort" data-sort="${key}" aria-pressed="${C.sort === key}" title="Sort by this">${label}${C.sort === key ? " ▾" : ""}</button></th>`;
   const opt = (list, cur) => list.map(([v, t]) => `<option value="${v}"${cur === v ? " selected" : ""}>${t}</option>`).join("");
   return `<div class="toolbar">
       <select id="catProf" aria-label="Profession">${opt(profs, C.prof)}</select>
@@ -1060,10 +1086,10 @@ function catalogView() {
       <label class="small" title="Wowhead lists no way to learn these: often not in the game yet"><input type="checkbox" id="catSourced"${C.sourced ? " checked" : ""}> only learnable</label>
       <label class="small"><input type="checkbox" id="catPriced"${C.priced ? " checked" : ""}> only with prices</label>
       <label class="small"${T.data ? "" : ' title="Needs your TSM data (sign in on the TSM tab)"'}><input type="checkbox" id="catKnown"${C.known ? " checked" : ""}${T.data ? "" : " disabled"}> only recipes I know</label>
-      <span class="small">${total} recipe${total === 1 ? "" : "s"}</span></div>
+      <span class="small">${total} recipe${total === 1 ? "" : "s"}${hidden ? ` (${hidden} without a full price hidden)` : ""}</span></div>
     <div class="card"><table>
-      <thead><tr><th>Recipe</th><th class="num">Skill</th><th>Learn from</th><th class="num">Cost each</th>
-        <th class="num">Sells for</th><th class="num">Profit each</th></tr></thead>
+      <thead><tr>${th("name", "Recipe")}${th("skill", "Skill", true)}<th>Learn from</th>${th("cost", "Cost each", true)}
+        ${th("sell", "Sells for", true)}${th("profit", "Profit each", true)}</tr></thead>
       <tbody>${body || '<tr><td colspan="6" class="empty">No recipes match.</td></tr>'}</tbody></table></div>
     ${total > C.limit ? `<div class="toolbar"><button class="btn" data-act="catmore">Show all ${total}</button></div>` : ""}
     <p class="note">Amounts come from Wowhead Forever (fetched ${esc(C.data.fetched || "?")}); every recipe your characters
@@ -1071,7 +1097,9 @@ function catalogView() {
       AH price (market value, else lowest buyout, with the scan's age; upload on the TSM tab), your latest TSM purchase or
       sale (last ${TSM_DAYS} days), then Wowhead's average AH price, marked ≈ because it isn't this realm's price today.
       Reagents you can craft count as crafted when that's cheaper, except ones with a cooldown (like Mooncloth): those
-      count at their price. Profit = price × 0.95 − cost.</p>`;
+      count at their price. Profit = price × 0.95 − cost; for a recipe with a cooldown (⏱) that is the profit per cooldown.
+      ⚠ / "part missing": a reagent has no price anywhere and counts as 0; "no price": nothing to sell it at. The names
+      beside a recipe are the characters who know it (from your TSM and CraftProfit uploads). Click a column to sort.</p>`;
 }
 // p: the price object (CraftProfit's carries its scan time and kind, shown as "AH 2d")
 function srcTag(src, p) {
@@ -1284,7 +1312,7 @@ function skillView() {
   const chk = (k, t, dis) => `<label class="small"${dis ? ` title="${dis}"` : ""}><input type="checkbox" data-skill="${k}"${K[k] ? " checked" : ""}${dis ? " disabled" : ""}> ${t}</label>`;
   const steps = plan.steps.map((st) => `<tr><td class="num">${st.from}–${st.to}</td>
       <td><a href="${WOWHEAD}/spell=${st.r.spell}" data-wh-rename-link="false">${esc(st.r.name)}</a>
-        <div class="small">${esc(learnFrom(st.r))}${knownSpells().has(st.r.spell) ? ' · <span class="pill craft">known</span>' : ""}</div></td>
+        <div class="small">${esc(learnFrom(st.r))}${knownBy().has(st.r.spell) ? ` ·${knownPill(knownBy().get(st.r.spell))}` : ""}</div></td>
       <td class="num">~${st.n}</td><td class="num">${gcell(st.c.total)}</td><td class="num">${gcell(st.cost)}</td></tr>`).join("");
   const mats = Object.entries(plan.mats).sort((a, b) => b[1].q * b[1].u.cost - a[1].q * a[1].u.cost).map(([id, m]) => `<tr><td>${catLink(id)}</td>
       <td class="num">${m.q}</td><td class="num">${gcell(m.u.cost)} ${srcTag(m.u.src, m.u)}</td><td class="num">${gcell(m.q * m.u.cost)}</td></tr>`).join("");
@@ -1331,11 +1359,11 @@ view.addEventListener("change", (e) => {
   else if (t.id === "sRecipe") { form.saleRecipe = +t.value; }
   else if (t.id === "bQty") updateBatchCost();
   else if (t.id === "tsmPeriod") { T.period = t.value; render(); }
-  else if (t.id === "catProf") { C.prof = t.value; C.limit = 150; render(); }
-  else if (t.id === "catSort") { C.sort = t.value; render(); }
-  else if (t.id === "catSourced") { C.sourced = t.checked; render(); }
-  else if (t.id === "catPriced") { C.priced = t.checked; render(); }
-  else if (t.id === "catKnown") { C.known = t.checked; render(); }
+  else if (t.id === "catProf") { C.prof = t.value; C.limit = 300; saveCat(); render(); }
+  else if (t.id === "catSort") { C.sort = t.value; saveCat(); render(); }
+  else if (t.id === "catSourced") { C.sourced = t.checked; saveCat(); render(); }
+  else if (t.id === "catPriced") { C.priced = t.checked; saveCat(); render(); }
+  else if (t.id === "catKnown") { C.known = t.checked; saveCat(); render(); }
   else if (d.plan) { P[d.plan] = t.type === "checkbox" ? t.checked : t.value; render(); }
   else if (d.skill) {
     K[d.skill] = t.type === "checkbox" ? t.checked : t.type === "number" ? Math.max(1, Math.min(300, +t.value || 1)) : t.value;
@@ -1394,6 +1422,7 @@ view.addEventListener("click", (e) => {
   else if (d.act === "tsmload") loadTSM();
   else if (d.act === "catload") { loadCatalog(); render(); }
   else if (d.act === "catmore") { C.limit = Infinity; render(); }
+  else if (d.act === "catsort") { C.sort = d.sort; saveCat(); render(); }
   else if (d.act === "skillauto") { K.fromAuto = true; render(); }
   else if (d.act === "export") {
     const a = document.createElement("a");
