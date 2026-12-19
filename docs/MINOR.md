@@ -27,3 +27,6 @@
 - Old page backups in `/var/www/forever` (22 `*.bak*` files: main page, upload, craft, collection, admin zip):
   Lokiy wants them inaccessible, not moved. Already so: the block's `import hardening` answers 404 for `*.bak*`
   (checked one per folder; admin ones are 401 without the password). No Caddy change needed.
+
+## 2026-12-19
+- Instances tab: "Latest run" is the default sort, first in the row (Lokiy).

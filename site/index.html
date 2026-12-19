@@ -165,7 +165,7 @@
   };
 
   // Instances: a card each with its runs, loot per run, bosses, most killed mobs, and every run on its own
-  const INST = { q: 2, sort: "runs", allLoot: new Set(), allRuns: new Set(), runs: new Set() };
+  const INST = { q: 2, sort: "last", allLoot: new Set(), allRuns: new Set(), runs: new Set() };
   const LOOT_ROWS = 8, MOB_ROWS = 8, RUN_ROWS = 5;
   const QUALITY = [[0, "All"], [2, "Green+"], [3, "Blue+"], [4, "Epic"]];
   const charName = (n) => { const p = listOf("players").find((x) => x.name === n) || { name: n }; return who({ name: p.name.split("-")[0], class: p.class }); };
@@ -210,7 +210,7 @@
     const list = listOf("instances").filter(match).sort(INST.sort === "last" ? (a, b) => (b.last || 0) - (a.last || 0)
       : INST.sort === "name" ? (a, b) => a.name.localeCompare(b.name) : () => 0);
     const seg = (act, opts, cur) => `<span class="seg">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join("")}</span>`;
-    let h = `<div class="tools">Loot ${seg("q", QUALITY, INST.q)} Sort ${seg("sort", [["runs", "Most runs"], ["last", "Latest run"], ["name", "Name"]], INST.sort)}</div>`;
+    let h = `<div class="tools">Loot ${seg("q", QUALITY, INST.q)} Sort ${seg("sort", [["last", "Latest run"], ["runs", "Most runs"], ["name", "Name"]], INST.sort)}</div>`;
     if (!list.length) h += `<div class="empty card">${term ? "Nothing matches." : "No uploads yet."}</div>`;
     for (const x of list) {
       const runs = x.runs || 0, per = (n) => runs ? (n / runs).toFixed(n / runs < 10 ? 1 : 0) : "–";
