@@ -25,6 +25,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from luadata import Parser, as_list  # noqa: E402
 from validate import character  # noqa: E402
+import item_quality  # noqa: E402
 
 DATA = sys.argv[1] if len(sys.argv) > 1 else "/home/lokiy/forever-data"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "/var/www/forever/loot.json"
@@ -36,6 +37,9 @@ DISENCHANT = 13262
 RUN_GAP = 3600  # an hour without anything in the instance starts a new run
 RUN_SLACK = 120  # a record this close before or after a run still belongs to it
 GOT_MATCH = 5  # the same loot chat line seen by two uploaders in a group: this many seconds apart at most
+RECENT_GREENS = 300  # the Overview's recent drops: every blue and better, and this many of the newest greens
+# Qualities of items the uploads don't say (seen only in other players' loot lines): item_quality.py's cache
+QUALITY = {}
 # Battlegrounds by instance ID: Alterac Valley, Warsong Gulch, Arathi Basin. Left out of the site (Lokiy, 2026-11-22:
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
@@ -200,7 +204,7 @@ def run_list(runs, evs, deaths, mobs, items):
             if any(abs(e["t"] - t) <= GOT_MATCH for t in lines.get(key, ())):
                 continue
             lines.setdefault(key, []).append(e["t"])
-            run["got"].append({"id": e["item"], "q": items[e["item"]]["q"] if e["item"] in items else None,
+            run["got"].append({"id": e["item"], "q": items[e["item"]]["q"] if e["item"] in items else QUALITY.get(e["item"]),
                                "count": e.get("count") or 1, "who": e["who"], "t": e["t"]})
         if e["type"] != "loot" or e.get("how"):
             continue
@@ -259,6 +263,50 @@ def match_deaths(deaths, evs):
             key = (d["inst"], d["npc"])
             inst_extra[key] = inst_extra.get(key, 0) + 1
     return extra, inst_extra, left
+
+
+def recent_drops(evs, items, mobs):
+    """The Overview's drop feed, newest first: who received what, from the loot chat lines (everyone in the group),
+    each line once however many uploaders saw it. Wowhead Looter uploads have no such lines: their looted items count
+    as the uploader's. A line of the uploader's own gets the mob from their loot window a few seconds around it."""
+    def q_of(iid, q=None):
+        return q if q is not None else items[iid]["q"] if iid in items and items[iid]["q"] is not None else QUALITY.get(iid)
+
+    own = {}  # (uploader, item) -> [(t, npc)] from the uploader's own loot windows
+    for e in evs:
+        if e["type"] == "loot" and not e.get("how") and e.get("src") == "mob" and e.get("npc"):
+            for it in as_list(e.get("items")):
+                own.setdefault((e["uploader"], it["id"]), []).append((e["t"], e["npc"]))
+    out, lines = [], {}
+    for e in evs:
+        if e["type"] in ("got", "won") and e.get("item") and e.get("who"):
+            key = (e["who"], e["item"], e.get("count", 1))
+            if any(abs(e["t"] - t) <= GOT_MATCH for t in lines.get(key, ())):
+                continue
+            lines.setdefault(key, []).append(e["t"])
+            drops = [(e["item"], e.get("count") or 1, None)]
+            who = e["who"]
+            if who == e["uploader"].split("-")[0]:
+                near = [n for t, n in own.get((e["uploader"], e["item"]), ()) if abs(t - e["t"]) <= LOOT_MATCH]
+                drops = [(e["item"], e.get("count") or 1, near[0] if near else None)]
+        elif e["type"] == "loot" and e.get("wowhead") and not e.get("how"):
+            who = e["uploader"].split("-")[0]
+            drops = [(it["id"], it.get("count", 1), e.get("npc")) for it in as_list(e.get("items"))]
+        else:
+            continue
+        for iid, n, npc in drops:
+            q = q_of(iid)
+            if q is None or q < 2:
+                continue
+            d = {"id": iid, "q": q, "count": n, "who": who, "t": e["t"], "place": e.get("inst") or e.get("zone"),
+                 "inst": bool(e.get("inst"))}
+            if npc:
+                d["npc"], d["npcName"] = npc, mobs[npc]["name"] if npc in mobs else None
+            out.append(d)
+    out.sort(key=lambda d: -d["t"])
+    greens = [d for d in out if d["q"] == 2][:RECENT_GREENS]
+    keep = {id(d) for d in greens}
+    return [d for d in out if d["q"] >= 3 or id(d) in keep]
 
 
 def build(evs, info=None):
@@ -442,6 +490,9 @@ def build(evs, info=None):
                        for k, v in sorted(p[part].items(), key=lambda kv: (-quality(kv[0]), -kv[1]))]
         p["items"] = len({i["id"] for part in ("loot", "gathered", "made") for i in p[part]})
     runs = count_runs(evs)
+    for i in items.values():
+        if i["q"] is None:
+            i["q"] = QUALITY.get(i["id"])
     run_info = run_list(runs, evs, unmatched, mobs, items)
     for b in bosses.values():
         if b["inst"]:
@@ -470,6 +521,7 @@ def build(evs, info=None):
         gathering.append(g)
     crafting = [dict(c, by=sorted(c["by"])) for c in crafts.values()]
     return {"updated": int(time.time()), "totals": totals, "uploaders": len(players),
+            "recent": recent_drops(evs, items, mobs),
             "mobs": sorted(mobs.values(), key=lambda m: (-m["seen"], -m["kills"])),
             "items": sorted(items.values(), key=lambda i: (-(i["q"] or 0), -i["times"])),
             # A zone where only gathering happened has nothing for this list: it's under Gathering
@@ -484,6 +536,7 @@ def build(evs, info=None):
 
 def main():
     info = {}
+    QUALITY.update(item_quality.load(os.path.join(DATA, "quality.json")))
     result = build(sorted(events(info).values(), key=lambda e: e["t"]), info)
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

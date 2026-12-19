@@ -511,3 +511,22 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   only seen in other players' lines has no quality in loot.json, so it shows at every quality filter.
 - `server/test_flow.py`: another player's line and the uploader's own in Ragefire's first run.
 - loot.json 1.06 -> 1.9 MB (sent compressed).
+
+## 2026-12-19: Overview tab like lokiy.dev/loot's, item qualities from Wowhead
+- Lokiy asked for an overview like the V+ one. `site/index.html`: a new first tab, Overview (the default):
+  - Recent drops: who received each item (Green+ / Blue+ / Epic, Epic by default; 15, Show all), the mob for the
+    uploader's own drops, the instance or zone. New epics: each epic's first drop, newest 5. Recent runs: the last
+    6 runs, with their blue+ items as icons. Best paying mobs: gold per looted corpse (looted 10+ times). Facts: rarest
+    blue+ find (mobs looted 20+ times), most killed mob, most run instance, most killed boss.
+  - Instance names there open that instance's card on the Instances tab. The filter box is hidden on the Overview.
+  - The top stats now read like V+'s: kills and corpses looted, gold, blues and epics (from the drop feed), instance
+    runs and chests opened.
+- `server/build_site.py`: `recent` (`recent_drops`): the loot chat lines of everyone in the group, each line once
+  (`GOT_MATCH`), plus Wowhead Looter uploads' looted items. All blue and better, and the newest 300 greens
+  (`RECENT_GREENS`).
+- Loot chat lines save only the item ID, so items only other players got had no quality (376 of them, Head of Onyxia
+  among them). New `server/item_quality.py` looks each up once at Wowhead's tooltip service (the public data the
+  page's tooltips already load; only item IDs are sent) and keeps `~/forever-data/quality.json`; `build_site.py`
+  fills missing qualities from it. Run by hand: `python3 server/item_quality.py`, then rebuild. Not in cron.sh yet.
+- `server/test_flow.py`: the drop feed (an own line gets its mob; an item of unknown quality stays out).
+- loot.json 1.9 -> 2.0 MB.

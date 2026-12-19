@@ -79,6 +79,22 @@
   .run > button:hover { background: var(--panel-2); }
   .run .d { font-weight: 600; } .run .st { color: var(--muted); margin-left: auto; white-space: nowrap; }
   .run .body { padding: 4px 12px 10px; border-top: 1px solid var(--line); }
+  /* Overview (after lokiy.dev/loot's) */
+  .ov { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+  .ov.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  @media (max-width: 860px) { .ov, .ov.even { grid-template-columns: minmax(0, 1fr); } }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  .ov > .box, .ov > div > .box:last-child { margin-bottom: 0; } .ov > div > .box + .box { margin-top: 14px; }
+  .box-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .box h2 { font: 700 1.1rem Cinzel, Georgia, serif; margin: 0 0 6px; } .box-h h2 { margin: 0; }
+  .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 7px 2px;
+    border-bottom: 1px solid var(--line); font-size: .9rem; }
+  .line:last-child { border-bottom: 0; }
+  .line .sub { color: var(--faint); font-size: .8rem; }
+  .line .right { text-align: right; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  .line .right b { color: var(--text); font-weight: 600; font-size: .9rem; }
+  a.ico { margin-left: 4px; } a.ico:hover { text-decoration: none; }
+  a.go { color: var(--text); } a.go:hover { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -111,6 +127,8 @@
   const pct = (a, b) => b ? `${(a / b * 100).toFixed(a / b < .1 ? 2 : 1)}%` : "–";
   const item = (i) => `<a class="q${i.q ?? 1}" href="${WOWHEAD}/item=${i.id}">item ${i.id}</a>`;
   const npc = (m) => `<a href="${WOWHEAD}/npc=${m.id}">${esc(m.name || `NPC ${m.id}`)}</a>`;
+  // an item as its icon alone (Wowhead adds the icon and the tooltip; the name isn't filled in)
+  const icon = (i) => `<a class="q${i.q ?? 1} ico" href="${WOWHEAD}/item=${i.id}" data-wh-rename-link="false" aria-label="item ${i.id}"></a>`;
   const spell = (id) => `<a href="${WOWHEAD}/spell=${id}">spell ${id}</a>`;
   const secs = (s) => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "–";
   const CLASS = { WARRIOR: "#c69b6d", PALADIN: "#f48cba", HUNTER: "#aad372", ROGUE: "#fff468", PRIEST: "#ffffff",
@@ -126,10 +144,11 @@
     : '<span class="small">not recorded (addon before 0.5.0)</span>';
   const srcKey = (s) => `${s.kind}:${s.id ?? s.name ?? ""}`;
   const listOf = (k) => (data && data[k]) || [];
-  let data, tab = "mobs", term = "", open = null;
+  let data, tab = "overview", term = "", open = null;
 
   // A sub list is rows of cells; a plain string is a section heading inside it
   const TABS = {
+    overview: { label: "Overview", custom: () => renderOverview() },
     mobs: { label: "Mobs", key: (m) => `${m.name} ${m.id}`, head: ["Mob", ["Kills", 1], ["Looted", 1], ["Gold each", 1], ["Items seen", 1]],
       list: () => data.mobs, id: (m) => m.id, row: (m) => [npc(m), m.seen ?? m.kills, m.kills, gold(m.copper / m.kills | 0), m.drops.length],
       sub: (m) => m.drops.map((d) => [item(d), `${d.times} / ${m.kills}`, pct(d.times, m.kills), d.count]) },
@@ -250,9 +269,68 @@
     if (window.$WowheadPower) window.$WowheadPower.refreshLinks();
   }
 
+  // Overview: recent drops (who got them), new epics, recent runs, best paying mobs and a few facts
+  const OV = { q: 4, all: false };
+  const when = (t) => new Date(t * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const line = (left, sub, right) => `<div class="line"><div><div>${left}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="right">${right}</div></div>`;
+  const goInst = (name) => `<a class="go" href="#" data-inst="${esc(name)}">${esc(name)}</a>`;
+  const getter = (d) => { const p = listOf("players").find((x) => x.name.split("-")[0] === d.who); return p ? who({ name: d.who, class: p.class }) : esc(d.who); };
+  const dropLine = (d) => line(`${item(d)}${d.count > 1 ? ` <span class="small">×${d.count}</span>` : ""}`,
+    [d.npc ? `from ${npc({ id: d.npc, name: d.npcName })}` : "", d.place ? (d.inst ? goInst(d.place) : esc(d.place)) : ""].filter(Boolean).join(" · "),
+    `${getter(d)}<br>${when(d.t)}`);
+  function renderOverview() {
+    const view = document.getElementById("view");
+    view.className = "";
+    const recent = listOf("recent"), drops = recent.filter((d) => d.q >= OV.q);
+    const shown = OV.all ? drops : drops.slice(0, 15);
+    const seg = `<span class="seg">${[[2, "Green+"], [3, "Blue+"], [4, "Epic"]].map(([v, l]) => `<button data-ov="q" data-v="${v}" aria-pressed="${v === OV.q}">${l}</button>`).join("")}</span>`;
+    // each epic's first drop in the data, newest of those first
+    const first = new Map();
+    for (const d of recent) if (d.q >= 4) first.set(d.id, d);  // newest first: the last one set is the oldest
+    const firsts = [...first.values()].sort((a, b) => b.t - a.t).slice(0, 5);
+    const runs = listOf("instances").flatMap((x) => (x.runList || []).map((r) => ({ ...r, inst: x.name }))).sort((a, b) => b.start - a.start).slice(0, 6);
+    const PAY_MIN = 10;
+    const pay = listOf("mobs").filter((m) => m.kills >= PAY_MIN && m.copper).sort((a, b) => b.copper / b.kills - a.copper / a.kills).slice(0, 5);
+    const facts = [];
+    let rare = null;
+    for (const m of listOf("mobs")) if (m.kills >= 20) for (const i of m.drops) if ((i.q ?? 0) >= 3 && (!rare || i.times / m.kills < rare.i.times / rare.m.kills)) rare = { m, i };
+    if (rare) facts.push(line(`Rarest find: ${item(rare.i)}`, `${rare.i.times} in ${rare.m.kills} looted ${npc(rare.m)}`, `<b>${pct(rare.i.times, rare.m.kills)}</b>`));
+    const most = listOf("mobs")[0];
+    if (most) facts.push(line(`Most killed: ${npc(most)}`, "", `<b>${(most.seen ?? most.kills).toLocaleString()}</b> kills`));
+    const busiest = [...listOf("instances")].sort((a, b) => b.runs - a.runs)[0];
+    if (busiest) facts.push(line(`Most run: ${goInst(busiest.name)}`, busiest.avgSecs ? `${secs(busiest.avgSecs)} on average` : "", `<b>${busiest.runs}</b> runs`));
+    const boss = listOf("bosses").filter((b) => b.bestSecs).sort((a, b) => b.kills - a.kills)[0];
+    if (boss) facts.push(line(`Most killed boss: ${esc(boss.name)}`, `${esc(boss.inst || "")} · best ${secs(boss.bestSecs)}`, `<b>${boss.kills}</b> kills`));
+    view.innerHTML = `<div class="ov"><div class="box"><div class="box-h"><h2>Recent drops</h2>${seg}</div>
+        ${shown.length ? shown.map(dropLine).join("") : '<p class="small">No drops of this quality yet.</p>'}
+        ${drops.length > 15 ? `<button class="more" data-ov="all">${OV.all ? "Show fewer" : `Show all ${drops.length}`}</button>` : ""}</div>
+      <div><div class="box"><h2>New epics</h2>${firsts.length ? firsts.map(dropLine).join("") + '<p class="small">The first time each epic was seen drop.</p>' : '<p class="small">No epic yet.</p>'}</div>
+        <div class="box"><h2>Recent runs</h2>${runs.length ? runs.map((r) => line(`${goInst(r.inst)} ${(r.got && r.got.length ? r.got : r.items).filter((d) => (d.q ?? 0) >= 3).slice(0, 6).map(icon).join("")}`,
+          `${r.chars.map(charName).join(", ")}${r.secs ? ` · ${secs(r.secs)}` : ""} · ${r.kills} kills${r.bosses.length ? ` · ${r.bosses.length} boss${r.bosses.length === 1 ? "" : "es"}` : ""}`,
+          `<b>${gold(r.copper)}</b><br>${when(r.start)}`)).join("") : '<p class="small">No instance runs yet.</p>'}</div></div></div>
+      <div class="ov even"><div class="box"><h2>Best paying mobs</h2>${pay.length ? pay.map((m) => line(npc(m), `${m.kills} looted`, `<b>${gold(Math.round(m.copper / m.kills))}</b><br>per corpse`)).join("") +
+          `<p class="small">Average gold per looted corpse; mobs looted at least ${PAY_MIN} times.</p>` : '<p class="small">Nothing yet.</p>'}</div>
+        <div class="box"><h2>Facts</h2>${facts.join("") || '<p class="small">Nothing yet.</p>'}</div></div>`;
+    view.onclick = (e) => {
+      const a = e.target.closest("[data-inst]");
+      if (a) {  // an instance name opens its card on the Instances tab
+        e.preventDefault();
+        tab = "instances"; term = a.dataset.inst.toLowerCase(); document.getElementById("q").value = a.dataset.inst;
+        render(); window.scrollTo({ top: document.getElementById("tabs").offsetTop - 10 });
+        return;
+      }
+      const b = e.target.closest("[data-ov]");
+      if (!b) return;
+      if (b.dataset.ov === "q") OV.q = Number(b.dataset.v); else OV.all = !OV.all;
+      render();
+    };
+    if (window.$WowheadPower) window.$WowheadPower.refreshLinks();
+  }
+
   function render() {
     const t = TABS[tab], view = document.getElementById("view");
     document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === tab));
+    document.getElementById("q").hidden = tab === "overview";
     if (t.custom) return t.custom();
     view.className = "card"; view.onclick = null;
     const rows = t.list().filter((x) => !term || t.key(x).toLowerCase().includes(term));
@@ -286,7 +364,7 @@
   for (const [k, t] of Object.entries(TABS)) {
     const b = document.createElement("button");
     b.className = "tab"; b.dataset.t = k; b.role = "tab"; b.textContent = t.label;
-    b.onclick = () => { tab = k; open = null; render(); };
+    b.onclick = () => { tab = k; open = null; if (k === "overview") { term = ""; document.getElementById("q").value = ""; } render(); };
     document.getElementById("tabs").append(b);
   }
   document.getElementById("q").oninput = (e) => { term = e.target.value.trim().toLowerCase(); render(); };
@@ -294,8 +372,11 @@
   fetch("loot.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
     data = d;
     document.getElementById("updated").textContent = `${d.uploaders} player${d.uploaders === 1 ? "" : "s"}, updated ${new Date(d.updated * 1000).toLocaleString()}`;
-    document.getElementById("big").innerHTML = [[(d.totals.seen ?? d.totals.kills).toLocaleString(), "Kills"], [d.totals.items.toLocaleString(), "Items seen"],
-      [gold(d.totals.copper), "Gold looted"], [d.totals.bossKills, "Boss kills"]].map(([n, l]) => `<div class="bigstat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
+    const blue = (d.recent || []).filter((x) => x.q === 3).length, epic = (d.recent || []).filter((x) => x.q >= 4).length;
+    const runs = (d.instances || []).reduce((a, x) => a + x.runs, 0), chests = (d.instances || []).reduce((a, x) => a + (x.chests || 0), 0);
+    document.getElementById("big").innerHTML = [[(d.totals.seen ?? d.totals.kills).toLocaleString(), `kills · ${d.totals.corpses.toLocaleString()} corpses looted`],
+      [gold(d.totals.copper), "gold looted"], [(blue + epic).toLocaleString(), `blues &amp; epics · <span class="q4">${epic} epic</span>`],
+      [runs, `instance runs · ${chests} chests opened`]].map(([n, l]) => `<div class="bigstat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join("");
     render();
   }).catch(() => { document.getElementById("updated").textContent = "No data yet."; data = { mobs: [], items: [], zones: [], instances: [], gathering: [], crafting: [], players: [] }; render(); });
 </script>
