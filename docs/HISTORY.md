@@ -530,3 +530,6 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   fills missing qualities from it. Run by hand: `python3 server/item_quality.py`, then rebuild. Not in cron.sh yet.
 - `server/test_flow.py`: the drop feed (an own line gets its mob; an item of unknown quality stays out).
 - loot.json 1.9 -> 2.0 MB.
+
+## 2026-12-19: Item qualities looked up by cron
+- Lokiy: yes, automatically. `server/cron.sh`: after each rebuild, `item_quality.py` looks up new item IDs without a quality (at most 200 a run, its result line in build.log) and, if it looked any up, rebuilds once more. Tested both ways on the server (nothing new; one item removed from the cache: looked up again and rebuilt).

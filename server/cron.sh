@@ -13,6 +13,15 @@ flock -n 8 || exit 0
 if [ -e "$DATA/rebuild-requested" ] && [ "$DATA/rebuild-requested" -nt /var/www/forever/loot.json ]; then
 	python3 /home/lokiy/forever/server/build_site.py "$DATA" /var/www/forever/loot.json >>"$LOG" 2>&1 ||
 		echo "$(date -u '+%F %T') build failed" >>"$LOG"
+	# Items only other players got have no quality in the uploads: look new ones up at Wowhead (at most 200 a time),
+	# and rebuild once if any were, so the quality filters place them (Lokiy, 2026-12-19)
+	Q=$(python3 /home/lokiy/forever/server/item_quality.py "$DATA" /var/www/forever/loot.json 200 2>>"$LOG" | tail -n 1)
+	echo "$(date -u '+%F %T') $Q" >>"$LOG"
+	case "$Q" in
+	"looked up 0;"*|"") ;;
+	*) python3 /home/lokiy/forever/server/build_site.py "$DATA" /var/www/forever/loot.json >>"$LOG" 2>&1 ||
+		echo "$(date -u '+%F %T') build failed" >>"$LOG" ;;
+	esac
 fi
 
 # Uploads are never deleted, so one archive a day of everything; the last 14 stay
