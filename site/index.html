@@ -187,15 +187,19 @@
   }
   function runBox(x, r) {
     const k = `${x.name}|${r.start}`, isOpen = INST.runs.has(k);
-    const notable = r.items.filter((d) => (d.q ?? 1) >= 3);
+    const got = r.got || [], notable = (got.length ? got : r.items).filter((d) => (d.q ?? 1) >= 3);
     const stats = [r.secs ? secs(r.secs) : null, `${r.kills} kills`, r.bosses.length ? `${r.bosses.length} boss${r.bosses.length === 1 ? "" : "es"}` : null,
       r.wipes ? `${r.wipes} wipe${r.wipes === 1 ? "" : "s"}` : null, r.copper ? gold(r.copper) : null].filter(Boolean).join(" · ");
     let h = `<div class="run"><button data-act="run" data-k="${esc(k)}" aria-expanded="${isOpen}"><span class="d">${day(r.start)}</span>` +
       `<span>${r.chars.map(charName).join(", ")}</span>${notable.length ? `<span>${notable.slice(0, 4).map(item).join(" ")}</span>` : ""}<span class="st">${stats}</span></button>`;
     if (isOpen) {
-      h += `<div class="body cols"><div><h4>Loot</h4>`;
-      const shown = r.items.filter((d) => (d.q ?? 1) >= INST.q);
-      h += shown.length ? `<table>${shown.map((d) => `<tr><td>${item(d)}</td><td class="num">×${d.count}</td></tr>`).join("")}</table>` : '<p class="small">Nothing at this quality.</p>';
+      // who got what, from the loot chat lines (everyone in the group); runs without them show the uploader's corpse loot.
+      // An item only seen in others' lines has no quality here: shown at every filter, Wowhead colours it.
+      const mine = new Map(r.chars.map((c) => [c.split("-")[0], c]));
+      const shown = (got.length ? got : r.items).filter((d) => d.q == null ? true : d.q >= INST.q);
+      h += `<div class="body cols"><div><h4>${got.length ? "Who got what" : "Loot"}</h4>`;
+      h += !shown.length ? '<p class="small">Nothing at this quality.</p>' : `<table>${shown.map((d) => `<tr><td>${item(d)}</td>` +
+        (got.length ? `<td>${mine.has(d.who) ? charName(mine.get(d.who)) : esc(d.who)}</td>` : "") + `<td class="num">×${d.count}</td></tr>`).join("")}</table>`;
       h += `</div><div>${r.bosses.length ? `<h4>Bosses</h4>${r.bosses.map((b) => `<div class="kv"><span>${esc(b)}</span><span>killed</span></div>`).join("")}` : ""}`;
       h += r.mobs.length ? `<h4 style="margin-top:10px">Killed</h4>${r.mobs.map((m) => `<div class="kv"><span>${npc(m)}</span><span>${m.kills}</span></div>`).join("")}` : "";
       h += "</div></div>";

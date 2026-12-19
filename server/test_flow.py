@@ -300,6 +300,9 @@ def main():
             f'{{ id = "Player-1-Crafter:51", t = {NOW + 60}, type = "boss", encounter = 2733, name = "Taragaman", ok = 1, secs = 21, {rfc} }},',
             # a reset and a quick run: the same boss dead again 10 minutes later is a new run
             f'{{ id = "Player-1-Crafter:60", t = {NOW + 660}, type = "boss", encounter = 2733, name = "Taragaman", ok = 1, secs = 19, {rfc} }},',
+            # who got what, from the loot chat: someone else's drop and the uploader's own
+            f'{{ id = "Player-1-Crafter:65", t = {NOW + 55}, type = "got", item = 14149, count = 1, who = "Osqq Forever", {rfc} }},',
+            f'{{ id = "Player-1-Crafter:66", t = {NOW + 56}, type = "got", item = 14148, count = 1, who = "Crafter", {rfc} }},',
             f'{{ id = "Player-1-Crafter:52", t = {NOW + 50 + 7200}, type = "loot", src = "mob", npc = 11520, g = "R2", {rfc}, items = {{ {{ id = 14148, count = 1, q = 3 }} }} }},',
             f'{{ id = "Player-1-Crafter:53", t = {NOW + 70}, zone = "Durotar", type = "loot", src = "object", obj = 1617, how = "gather", skill = 2366, items = {{ {{ id = 765, count = 2, q = 1 }} }} }},',
             f'{{ id = "Player-1-Crafter:54", t = {NOW + 71}, zone = "Durotar", type = "loot", src = "other", how = "gather", skill = 13262, ["from"] = 2582, items = {{ {{ id = 10940, count = 1, q = 1 }} }} }},',
@@ -352,6 +355,7 @@ def main():
         assert "Crafter-Testrealm" in runs[2]["chars"] and runs[2]["copper"] == 30 and runs[2]["secs"] > 0, runs[2]
         assert [i["id"] for i in runs[2]["items"]] == [14148, 2589], runs[2]["items"]
         assert [(m["id"], m["kills"], m["name"]) for m in runs[2]["mobs"]] == [(11520, 2, "Ragefire Trogg"), (11518, 1, "Jergosh")], runs[2]["mobs"]
+        assert [(g["id"], g["who"], g["q"]) for g in runs[2]["got"]] == [(14149, "Osqq Forever", None), (14148, "Crafter", 3)], runs[2]["got"]
         assert (rf["avgSecs"], rf["last"], rf["chests"]) == (runs[2]["secs"], NOW + 7250, 0), rf
         assert [(m["id"], m["kills"], m["corpses"]) for m in rf["mobs"]] == [(11520, 3, 2), (11518, 1, 0)], rf["mobs"]
         assert rf["kills"] == 4 and rf["bosses"][0]["name"] == "Taragaman", rf
@@ -383,7 +387,7 @@ def main():
         assert (swarm["seen"], swarm["kills"], swarm["name"]) == (1, 0, "Silithid Swarm"), swarm
         hog = next(m for m in d["mobs"] if m["id"] == 448)
         assert hog["seen"] > hog["kills"] and d["totals"]["seen"] == sum(m["seen"] for m in d["mobs"]), (hog, d["totals"])
-        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot, combat logs, runs")
+        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot, combat logs, runs, who got what")
     finally:
         srv.terminate()
         srv.wait()

@@ -498,3 +498,16 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   instance, boss and mob names.
 - `server/test_flow.py`: Ragefire's three runs, each with its own kills, bosses and loot.
 - loot.json grows from 0.85 to 1.06 MB. An instance known only from a combat log (no addon records there) has no runs.
+
+## 2026-12-19: Who got what, per run
+- Lokiy wants to see which player in a raid got each item. The addon already saves every loot chat line as a `got`
+  event with the receiver's name (everyone in the group, since 0.2.0), so no addon change: the site never used them.
+  No `won` lines are in any upload so far (Forever's roll results arrive as "receives loot" lines); they are read the
+  same way if they ever come.
+- `server/build_site.py` `run_list`: each run gets `got` (item, quality when known, count, who). Two uploaders in
+  one group see the same line: counted once (same receiver, item and count within `GOT_MATCH`, 5 s).
+- `site/index.html`: an opened run shows "Who got what" (item, player, count), the uploader's own characters in their
+  class colour; runs without chat lines keep the corpse loot list. The run's notable items come from it too. An item
+  only seen in other players' lines has no quality in loot.json, so it shows at every quality filter.
+- `server/test_flow.py`: another player's line and the uploader's own in Ragefire's first run.
+- loot.json 1.06 -> 1.9 MB (sent compressed).

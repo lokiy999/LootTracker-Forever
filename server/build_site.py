@@ -35,6 +35,7 @@ FISHING_BOBBER = 35591
 DISENCHANT = 13262
 RUN_GAP = 3600  # an hour without anything in the instance starts a new run
 RUN_SLACK = 120  # a record this close before or after a run still belongs to it
+GOT_MATCH = 5  # the same loot chat line seen by two uploaders in a group: this many seconds apart at most
 # Battlegrounds by instance ID: Alterac Valley, Warsong Gulch, Arathi Basin. Left out of the site (Lokiy, 2026-11-22:
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
@@ -166,15 +167,17 @@ def run_of(runs, t):
     return best
 
 
-def run_list(runs, evs, deaths, mobs):
+def run_list(runs, evs, deaths, mobs, items):
     """Each run's own numbers for the Instances tab: its time, characters, bosses, kills, gold and loot. Kills are its
-    looted corpses plus its combat log deaths the addon had no record of, as for the whole instance."""
+    looted corpses plus its combat log deaths the addon had no record of, as for the whole instance. "got" is who
+    received what, from the loot chat lines ("Osqq receives loot: [item]"): everyone in the group, not only the
+    uploader, so a raid shows who got each drop. Two uploaders in one group see the same line: counted once."""
     out = {}
     for inst, rs in runs.items():
         for r in rs:
             out[id(r)] = {"start": r[0], "secs": r[1] - r[0], "chars": sorted(r[2]), "bosses": [], "wipes": 0,
-                          "corpses": 0, "kills": 0, "copper": 0, "items": {}, "mobs": {}}
-    counted = set()
+                          "corpses": 0, "kills": 0, "copper": 0, "items": {}, "mobs": {}, "got": []}
+    counted, lines = set(), {}
 
     def mob_kill(run, npc, name):
         m = run["mobs"].setdefault(npc, {"id": npc, "name": None, "kills": 0})
@@ -192,6 +195,13 @@ def run_list(runs, evs, deaths, mobs):
                 run["bosses"].append(e.get("name"))
             else:
                 run["wipes"] += 1
+        if e["type"] in ("got", "won") and e.get("item") and e.get("who"):
+            key = (id(r), e["who"], e["item"], e.get("count", 1))
+            if any(abs(e["t"] - t) <= GOT_MATCH for t in lines.get(key, ())):
+                continue
+            lines.setdefault(key, []).append(e["t"])
+            run["got"].append({"id": e["item"], "q": items[e["item"]]["q"] if e["item"] in items else None,
+                               "count": e.get("count") or 1, "who": e["who"], "t": e["t"]})
         if e["type"] != "loot" or e.get("how"):
             continue
         run["copper"] += e.get("copper", 0)
@@ -432,7 +442,7 @@ def build(evs, info=None):
                        for k, v in sorted(p[part].items(), key=lambda kv: (-quality(kv[0]), -kv[1]))]
         p["items"] = len({i["id"] for part in ("loot", "gathered", "made") for i in p[part]})
     runs = count_runs(evs)
-    run_info = run_list(runs, evs, unmatched, mobs)
+    run_info = run_list(runs, evs, unmatched, mobs, items)
     for b in bosses.values():
         if b["inst"]:
             instance(b["inst"])["bosses"].append(b)
