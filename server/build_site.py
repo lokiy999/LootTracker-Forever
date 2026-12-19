@@ -34,6 +34,7 @@ SKILLS = {8613: "Skinning", 2575: "Mining", 2366: "Herbalism", 921: "Pick Pocket
 FISHING_BOBBER = 35591
 DISENCHANT = 13262
 RUN_GAP = 3600  # an hour without anything in the instance starts a new run
+RUN_SLACK = 120  # a record this close before or after a run still belongs to it
 # Battlegrounds by instance ID: Alterac Valley, Warsong Gulch, Arathi Basin. Left out of the site (Lokiy, 2026-11-22:
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
@@ -121,8 +122,8 @@ def gather_kind(e):
 
 
 def count_runs(evs):
-    """{instance: runs}. A character's run ends after an hour away, or when a boss it already killed dies again (a
-    reset and a quick run); group members' runs that overlap are one run."""
+    """{instance: [[start, end, {characters}], ...]} by start. A character's run ends after an hour away, or when a boss
+    it already killed dies again (a reset and a quick run); group members' runs that overlap are one run."""
     spans = {}
     for e in evs:
         if not e.get("inst"):
@@ -138,24 +139,91 @@ def count_runs(evs):
         if boss is not None:
             s[-1][2].add(boss)
     by_inst = {}
-    for (inst, _), s in spans.items():
-        by_inst.setdefault(inst, []).extend((a, b) for a, b, _ in s)
+    for (inst, who), s in spans.items():
+        by_inst.setdefault(inst, []).extend((a, b, who) for a, b, _ in s)
     out = {}
     for inst, s in by_inst.items():
         s.sort()
-        n, end = 0, None
-        for a, b in s:
-            if end is None or a > end:
-                n += 1
-                end = b
+        runs = out[inst] = []
+        for a, b, who in s:
+            if runs and a <= runs[-1][1]:
+                runs[-1][1] = max(runs[-1][1], b)
+                runs[-1][2].add(who)
             else:
-                end = max(end, b)
-        out[inst] = n
+                runs.append([a, b, {who}])
     return out
 
 
+def run_of(runs, t):
+    """The run (from count_runs) that time t belongs to: inside it, or up to RUN_SLACK either side (a combat log death
+    comes a few seconds before the addon's first record of a run)."""
+    best = None
+    for r in runs:
+        if r[0] - RUN_SLACK <= t <= r[1] + RUN_SLACK:
+            best = r
+            if r[0] <= t <= r[1]:
+                return r
+    return best
+
+
+def run_list(runs, evs, deaths, mobs):
+    """Each run's own numbers for the Instances tab: its time, characters, bosses, kills, gold and loot. Kills are its
+    looted corpses plus its combat log deaths the addon had no record of, as for the whole instance."""
+    out = {}
+    for inst, rs in runs.items():
+        for r in rs:
+            out[id(r)] = {"start": r[0], "secs": r[1] - r[0], "chars": sorted(r[2]), "bosses": [], "wipes": 0,
+                          "corpses": 0, "kills": 0, "copper": 0, "items": {}, "mobs": {}}
+    counted = set()
+
+    def mob_kill(run, npc, name):
+        m = run["mobs"].setdefault(npc, {"id": npc, "name": None, "kills": 0})
+        m["name"] = m["name"] or name or (mobs[npc]["name"] if npc in mobs else None)
+        m["kills"] += 1
+        run["kills"] += 1
+
+    for e in evs:
+        r = run_of(runs.get(e.get("inst"), ()), e["t"]) if e.get("inst") else None
+        if not r:
+            continue
+        run = out[id(r)]
+        if e["type"] == "boss":
+            if e.get("ok") == 1:
+                run["bosses"].append(e.get("name"))
+            else:
+                run["wipes"] += 1
+        if e["type"] != "loot" or e.get("how"):
+            continue
+        run["copper"] += e.get("copper", 0)
+        if e.get("src") == "mob":
+            key = (e.get("npc"), e.get("g")) if e.get("g") else id(e)
+            if key not in counted:
+                counted.add(key)
+                run["corpses"] += 1
+                if e.get("npc"):
+                    mob_kill(run, e["npc"], e.get("name"))
+                else:
+                    run["kills"] += 1
+        for it in as_list(e.get("items")):
+            d = run["items"].setdefault(it["id"], {"id": it["id"], "q": it.get("q"), "count": 0})
+            d["count"] += it.get("count", 1)
+    for d in deaths:
+        r = run_of(runs.get(d.get("inst"), ()), d["t"]) if d.get("inst") else None
+        if r:
+            mob_kill(out[id(r)], d["npc"], d.get("name"))
+    result = {}
+    for inst, rs in runs.items():
+        lst = result[inst] = []
+        for r in sorted(rs, key=lambda r: -r[0]):
+            run = out[id(r)]
+            run["items"] = sorted(run["items"].values(), key=lambda d: (-(d["q"] or 0), -d["count"]))
+            run["mobs"] = sorted(run["mobs"].values(), key=lambda m: -m["kills"])
+            lst.append(run)
+    return result
+
+
 def match_deaths(deaths, evs):
-    """Combat log deaths the addon has no record of: ({npc: n}, {(instance, npc): n}). Each addon kill (not hidden) and
+    """Combat log deaths the addon has no record of: ({npc: n}, {(instance, npc): n}, [deaths]). Each addon kill (not hidden) and
     each looted corpse without a kill event can stand for one death of the same mob nearby in time."""
     killed = {(e["npc"], e.get("g")) for e in evs if e["type"] == "kill" and e.get("npc")}
     slots, used = {}, set()
@@ -168,18 +236,19 @@ def match_deaths(deaths, evs):
               and (e["npc"], e.get("g")) not in used):
             used.add((e["npc"], e.get("g")))  # a corpse looted twice is one mob
             slots.setdefault(e["npc"], []).append((e["t"] - LOOT_MATCH, e["t"] + KILL_MATCH, id(e)))
-    extra, inst_extra, taken = {}, {}, set()
+    extra, inst_extra, taken, left = {}, {}, set(), []
     for d in sorted(deaths, key=lambda d: d["t"]):
         # the free slot that closes first, so a later death still finds one
         free = [s for s in slots.get(d["npc"], ()) if s[2] not in taken and s[0] <= d["t"] <= s[1]]
         if free:
             taken.add(min(free, key=lambda s: s[1])[2])
             continue
+        left.append(d)
         extra[d["npc"]] = extra.get(d["npc"], 0) + 1
         if d.get("inst"):
             key = (d["inst"], d["npc"])
             inst_extra[key] = inst_extra.get(key, 0) + 1
-    return extra, inst_extra
+    return extra, inst_extra, left
 
 
 def build(evs, info=None):
@@ -195,7 +264,7 @@ def build(evs, info=None):
         return m
 
     def instance(name):
-        return instances.setdefault(name, {"name": name, "runs": 0, "corpses": 0, "items": 0, "copper": 0,
+        return instances.setdefault(name, {"name": name, "runs": 0, "corpses": 0, "items": 0, "copper": 0, "chests": 0,
                                            "mobs": {}, "drops": {}, "bosses": []})
 
     # Mob deaths from combat logs: kills only (no loot, not a player's own kill count), matched to the addon below.
@@ -304,6 +373,8 @@ def build(evs, info=None):
                 m["copper"] += copper
         else:
             totals["objects"] += 1
+            if ins and e.get("src") == "object":
+                ins["chests"] += 1
         for it in as_list(e.get("items")):
             iid, n = it["id"], it.get("count", 1)
             z["items"] += 1
@@ -316,10 +387,11 @@ def build(evs, info=None):
             p["loot"][iid] = p["loot"].get(iid, 0) + n
             if ins:
                 ins["items"] += 1
-                if (it.get("q") or 0) >= 2:  # an instance's notable drops: green and up
-                    d = ins["drops"].setdefault(iid, {"id": iid, "q": it.get("q"), "times": 0, "npc": None})
-                    d["times"] += 1
-                    d["npc"] = d["npc"] or e.get("npc")
+                # every item looted there, each quality (the page filters): times looted, how many, a mob it came from
+                d = ins["drops"].setdefault(iid, {"id": iid, "q": it.get("q"), "times": 0, "count": 0, "npc": None})
+                d["times"] += 1
+                d["count"] += n
+                d["npc"] = d["npc"] or e.get("npc")
             if m:
                 d = m["drops"].setdefault(iid, {"id": iid, "q": it.get("q"), "times": 0, "count": 0})
                 d["times"] += 1
@@ -336,7 +408,7 @@ def build(evs, info=None):
             mob(e["npc"], e.get("name"))
     # A combat log death the addon already has (its kill, or a looted corpse it has no kill for) is counted once; the
     # rest (dungeon mobs above all, where the addon can't see what died) add to the mob's kills and its instance's
-    extra, inst_extra = match_deaths(deaths, evs)
+    extra, inst_extra, unmatched = match_deaths(deaths, evs)
     for d in deaths:
         mob(d["npc"], d.get("name"))
         if d.get("inst"):
@@ -360,11 +432,16 @@ def build(evs, info=None):
                        for k, v in sorted(p[part].items(), key=lambda kv: (-quality(kv[0]), -kv[1]))]
         p["items"] = len({i["id"] for part in ("loot", "gathered", "made") for i in p[part]})
     runs = count_runs(evs)
+    run_info = run_list(runs, evs, unmatched, mobs)
     for b in bosses.values():
         if b["inst"]:
             instance(b["inst"])["bosses"].append(b)
     for ins in instances.values():
-        ins["runs"] = runs.get(ins["name"], 0)
+        ins["runList"] = run_info.get(ins["name"], [])
+        ins["runs"] = len(ins["runList"])
+        timed = [r["secs"] for r in ins["runList"] if r["secs"] > 0]
+        ins["avgSecs"] = round(sum(timed) / len(timed)) if timed else None
+        ins["last"] = ins["runList"][0]["start"] if ins["runList"] else None
         for im in ins["mobs"].values():
             im["name"] = mobs[im["id"]]["name"] if im["id"] in mobs else None
             im["kills"] = im["corpses"] + inst_extra.get((ins["name"], im["id"]), 0)

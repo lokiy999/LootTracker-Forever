@@ -483,3 +483,18 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   note says a character's list updates only after they open the profession window and the files are uploaded again.
 - Lokiy's CraftProfit upload of today (1591 prices) held only Lokiy's recipes, so Udolamin's alchemy list is still
   the one from 29 Nov (12 recipes).
+
+## 2026-12-19: Instances tab like lokiy.dev/loot's
+- Lokiy asked for an instance view like the V+ one: each instance on its own, with mob kills and drops.
+- `server/build_site.py`: `count_runs` now returns each run (start, end, characters) instead of a count. New
+  `run_list` gives every run its time, characters, bosses killed, wipes, kills (looted corpses plus its combat log deaths
+  the addon had no record of, via `match_deaths`' new third value), gold, loot and killed mobs. A record up to
+  `RUN_SLACK` (2 minutes) outside a run still belongs to it. Per instance: `runList` (newest first), `avgSecs`, `last`,
+  `chests` (objects looted there), and `drops` now holds every item of every quality with `count`.
+- `site/index.html`: the Instances tab is a card per instance: chips (runs, average time, kills / gold per run, boss
+  kills, chests, last run), a loot table with a per-run rate and bar (8 rows, Show all), bosses (kills, wipes, best
+  time), the 8 most killed mobs, and the last 5 runs (Show all), each opening to its loot, bosses and kills. Loot
+  quality filter (All / Green+ / Blue+ / Epic), sort (most runs / latest run / name), and the filter box searches
+  instance, boss and mob names.
+- `server/test_flow.py`: Ragefire's three runs, each with its own kills, bosses and loot.
+- loot.json grows from 0.85 to 1.06 MB. An instance known only from a combat log (no addon records there) has no runs.

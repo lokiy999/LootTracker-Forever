@@ -341,7 +341,18 @@ def main():
         rf = next(i for i in d["instances"] if i["name"] == "Ragefire Chasm")
         assert (rf["runs"], rf["corpses"], rf["items"], rf["copper"], rf["bossKills"]) == (3, 2, 3, 30, 2), rf
         # the mob's name comes from the combat log (the addon had none for it)
-        assert rf["drops"] == [{"id": 14148, "q": 3, "times": 2, "npc": 11520, "npcName": "Ragefire Trogg"}], rf["drops"]
+        assert rf["drops"] == [{"id": 14148, "q": 3, "times": 2, "count": 2, "npc": 11520, "npcName": "Ragefire Trogg"},
+                               {"id": 2589, "q": 1, "times": 1, "count": 1, "npc": 11520, "npcName": "Ragefire Trogg"}], rf["drops"]
+        # each run on its own, newest first: the first one (the other test characters were in it too) has the log's
+        # two extra deaths
+        runs = rf["runList"]
+        assert [(r["corpses"], r["kills"], r["bosses"]) for r in runs] == [
+            (1, 1, []), (0, 0, ["Taragaman"]), (1, 3, ["Taragaman"])], runs
+        assert [r["start"] - NOW for r in runs[:2]] == [7250, 660], runs
+        assert "Crafter-Testrealm" in runs[2]["chars"] and runs[2]["copper"] == 30 and runs[2]["secs"] > 0, runs[2]
+        assert [i["id"] for i in runs[2]["items"]] == [14148, 2589], runs[2]["items"]
+        assert [(m["id"], m["kills"], m["name"]) for m in runs[2]["mobs"]] == [(11520, 2, "Ragefire Trogg"), (11518, 1, "Jergosh")], runs[2]["mobs"]
+        assert (rf["avgSecs"], rf["last"], rf["chests"]) == (runs[2]["secs"], NOW + 7250, 0), rf
         assert [(m["id"], m["kills"], m["corpses"]) for m in rf["mobs"]] == [(11520, 3, 2), (11518, 1, 0)], rf["mobs"]
         assert rf["kills"] == 4 and rf["bosses"][0]["name"] == "Taragaman", rf
         assert "Ragefire" not in {i["name"] for i in d["instances"]}  # the log's name gives way to the addon's
@@ -372,7 +383,7 @@ def main():
         assert (swarm["seen"], swarm["kills"], swarm["name"]) == (1, 0, "Silithid Swarm"), swarm
         hog = next(m for m in d["mobs"] if m["id"] == 448)
         assert hog["seen"] > hog["kills"] and d["totals"]["seen"] == sum(m["seen"] for m in d["mobs"]), (hog, d["totals"])
-        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot, combat logs")
+        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot, combat logs, runs")
     finally:
         srv.terminate()
         srv.wait()
