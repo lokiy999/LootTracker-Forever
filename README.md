@@ -9,9 +9,9 @@ Status: drafts of the addon, upload service and site, not tested in game and not
 |---|---|---|
 | `addon/` | The WoW Forever addon players install | Players' game clients |
 | `server/` | Upload service and the scripts that build the site data | lokiy.dev server |
-| `site/` | The Forever loot website, the crafting calculator (`site/craft/`) and the collection (`site/collection/`) | lokiy.dev server (Caddy) |
+| `site/` | The Forever loot website, crafting and collection (`site/crafting/`; `site/craft/` and `site/collection/` only redirect to it) | lokiy.dev server (Caddy) |
 | `craft/` | Crafting calculator service: recipe database and TSM uploads | lokiy.dev server |
-| `collection/` | Builds the collection page (`site/collection/`) from the TSM uploads | lokiy.dev server |
+| `collection/` | Builds the characters and collection data (`/collection/data.json`) for `site/crafting/` from the uploads | lokiy.dev server |
 | `docs/` | TODO, HISTORY, how to edit, research notes | here |
 
 ## Vanilla+ and Forever are separate
