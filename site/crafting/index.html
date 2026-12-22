@@ -352,7 +352,7 @@ function render() {
   const locked = group === "sales" && !T.data;
   view.innerHTML = !locked ? VIEWS[tab]() : T.error && T.error !== "signin" ? `<div class="card empty"><span class="err">${esc(T.error)}</span>
       <div style="margin-top:10px"><button class="btn" data-act="tsmload">Try again</button></div></div>`
-    : T.loading && S.tsmSignedIn ? '<div class="empty">Loading your data…</div>' : signIn("Your sales, prices and uploads");
+    : T.loading && S.tsmSignedIn ? '<div class="empty">Loading your data…</div>' : signIn("Your sales, prices and uploads are");
   if (tab === "batches" && !locked) updateBatchCost();
   refreshTooltips();
 }
@@ -1246,7 +1246,7 @@ function planRows() {
   return rows;
 }
 function planView() {
-  if (T.error === "signin" || (!T.data && !S.tsmSignedIn)) return signIn("What sells for you (sales and inventory)");
+  if (T.error === "signin" || (!T.data && !S.tsmSignedIn)) return signIn("What sells for you (sales and inventory) is");
   if (T.error && !T.data) return `<div class="card empty"><span class="err">${esc(T.error)}</span>
       <div style="margin-top:10px"><button class="btn" data-act="tsmload">Try again</button></div></div>`;
   if (C.error) return `<div class="card empty"><span class="err">${esc(C.error)}</span></div>`;
@@ -1342,7 +1342,7 @@ function knownPill(names) {
 const MISSING_PILL = ' <span class="pill missing" title="Not learned">Missing</span>';
 const names = () => chars().map((c) => first(c.name));
 
-const signIn = (what) => `<div class="card empty">${what} is behind the admin password.
+const signIn = (what) => `<div class="card empty">${what} behind the admin password.
     <div style="margin-top:10px"><button class="btn primary" data-act="tsmload"${T.loading ? " disabled" : ""}>${T.loading ? "Signing in…" : "Sign in"}</button></div></div>`;
 const noData = () => D.error ? `<div class="card empty"><span class="err">${esc(D.error)}</span>
     <div style="margin-top:10px"><button class="btn" data-act="colload">Try again</button></div></div>` : '<div class="empty">Loading…</div>';
