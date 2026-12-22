@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Item · WoW Forever</title>
+<meta name="description" content="Who drops an item on WoW Forever, which recipes use or make it, and who has it.">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/shared/site.css">
+<style>
+  :root { color-scheme: dark; --bg: #101318; --glow: #14243a; --panel: #171c23; --panel-2: #1e242d; --line: #2c3540;
+    --text: #e8ebef; --muted: #98a2ae; --faint: #8792a0; --accent: #6db7ff; --gold: #e3b453; --good: #4ade80; --bad: #f87171;
+    --q0: #9d9d9d; --q1: #ffffff; --q2: #1eff00; --q3: #3d8bff; --q4: #b048f8; --q5: #ff8000;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--text);
+    background: radial-gradient(1000px 420px at 50% -8%, var(--glow), transparent 70%), var(--bg);
+    font: 15px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px 60px; }
+  header { padding: 28px 0 4px; }
+  h1 { font: 700 clamp(1.6rem, 5vw, 2.4rem)/1.15 Cinzel, Georgia, serif; margin: 0 0 6px; overflow-wrap: anywhere; }
+  h2 { font: 600 1rem Inter, sans-serif; margin: 24px 2px 8px; color: var(--muted); }
+  .sub { color: var(--muted); font-size: .9rem; margin: 0; }
+  .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0 4px; }
+  .bigstat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+  .bigstat .n { font: 600 1.15rem var(--mono); line-height: 1.3; }
+  .bigstat .l { color: var(--muted); font-size: .84rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 500; font-size: .8rem; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .g { font-family: var(--mono); font-size: .86rem; }
+  .small { color: var(--faint); font-size: .8rem; }
+  .note { color: var(--muted); font-size: .85rem; margin: 8px 2px; }
+  .err { color: var(--bad); }
+  .pill { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--good); margin-left: 6px; }
+  .pill.missing { color: var(--gold); border-color: #5c4a24; }
+  button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer; font-size: .88rem; }
+  button:hover { border-color: var(--accent); }
+  button.more { margin: 8px 0 0; }
+  footer { color: var(--faint); font-size: .85rem; margin-top: 26px; text-align: center; }
+  .q0 { color: var(--q0); } .q1 { color: var(--q1); } .q2 { color: var(--q2); }
+  .q3 { color: var(--q3); } .q4 { color: var(--q4); } .q5 { color: var(--q5); }
+  @media (max-width: 600px) { .wrap { padding: 0 8px 40px; } th, td { padding: 6px 7px; font-size: .84rem; } .g { font-size: .8rem; } }
+</style>
+</head>
+<body>
+<script src="/shared/site.js"></script>
+<div class="wrap">
+  <header><h1 id="name">Item</h1><p class="sub" id="sub"></p></header>
+  <main id="view"><div class="card empty">Loading…</div></main>
+  <footer>Item details from <a href="https://www.wowhead.com/forever">Wowhead Forever</a>, recipes also from
+    <a href="https://tradebook.cc">Tradebook</a>. Not affiliated with Blizzard.</footer>
+</div>
+<script>const whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: true };</script>
+<script src="https://wow.zamimg.com/js/tooltips.js" async></script>
+<script>
+"use strict";
+const WOWHEAD = "https://www.wowhead.com/forever", esc = Site.esc, view = document.getElementById("view");
+const CRAFT_KEY = "forever-craft-v1";  // the crafting page's saved state: its tsmSignedIn says this browser has signed in
+const ROWS = 15;  // rows of a list before "Show all"
+const L = { data: null }, D = { data: null }, C = { data: null }, T = { data: null, loading: false, error: null };
+const failed = [], openLists = new Set();
+let id = 0;
+
+const fmt = (c) => {
+  if (c == null || !isFinite(c)) return "–";
+  c = Math.round(c);
+  const g = Math.floor(c / 10000), s = Math.floor(c / 100) % 100, k = c % 100, out = [];
+  if (g) out.push(`${g.toLocaleString("en")}g`);
+  if (s || (g && k)) out.push(`${s}s`);
+  if (k || (!g && !s)) out.push(`${k}c`);
+  return out.join(" ");
+};
+const pct = (a, b) => b ? `${(a / b * 100).toFixed(a / b < .1 ? 2 : 1)}%` : "–";
+const when = (t) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const first = (n) => String(n || "").split(/[ -]/)[0];
+const CLASS = { WARRIOR: "#c69b6d", PALADIN: "#f48cba", HUNTER: "#aad372", ROGUE: "#fff468", PRIEST: "#ffffff",
+  SHAMAN: "#0070dd", MAGE: "#3fc7eb", WARLOCK: "#8788ee", DRUID: "#ff7c0a" };
+const PLACES = { bag: "in bags", bank: "in the bank", mail: "in the mail", auction: "on the AH", worn: "worn" };
+const chars = () => [...(D.data?.characters || []), ...(D.data?.addon?.characters || []), ...(L.data?.players || [])];
+const who = (n) => { const c = chars().find((x) => first(x.name) === first(n)); return `<span style="color:${CLASS[c?.class] || "inherit"}">${esc(first(n))}</span>`; };
+const npc = (m) => `<a href="${WOWHEAD}/npc=${m.id}"${m.name ? ' data-wh-rename-link="false"' : ""}>${esc(m.name || `NPC ${m.id}`)}</a>`;
+const place = (n, inst) => inst ? `<a href="/#instances:${encodeURIComponent(n)}">${esc(n)}</a>` : esc(n);
+const recipe = (r) => `<a href="/crafting/#recipe-${r.spell}" data-wowhead="spell=${r.spell}&amp;domain=forever" data-wh-rename-link="false" data-wh-icon-size="none">${esc(r.name)}</a>`;
+
+// Who knows a recipe (public data; the signed-in data adds an upload made in the last minutes)
+function knows(spell) {
+  const out = new Set(T.data?.known?.[spell] || []);
+  for (const c of D.data?.characters || []) for (const p of c.professions) if (p.recipes.some((r) => r.spell === spell)) out.add(first(c.name));
+  return [...out];
+}
+const pills = (spell) => knows(spell).map((n) => ` <span class="pill">${esc(n)}</span>`).join("") || ' <span class="pill missing">Missing</span>';
+
+function table(key, title, head, rows, note = "") {
+  if (!rows.length) return "";
+  const all = openLists.has(key), shown = all ? rows : rows.slice(0, ROWS);
+  const cell = (c, i) => `<td${Array.isArray(head[i]) ? ' class="num"' : ""}>${c}</td>`;
+  return `<h2>${title}</h2><div class="card"><table><thead><tr>${head.map((h) => Array.isArray(h) ? `<th class="num">${h[0]}</th>` : `<th>${h}</th>`).join("")}</tr></thead>
+    <tbody>${shown.map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</tbody></table></div>
+    ${rows.length > ROWS ? `<button class="more" data-list="${key}">${all ? "Show fewer" : `Show all ${rows.length}`}</button>` : ""}${note ? `<p class="note">${note}</p>` : ""}`;
+}
+
+function drops() {
+  const it = (L.data?.items || []).find((i) => i.id === id), sure = (m) => m.kills >= 10;
+  // best chance first, but mobs looted fewer than 10 times come after: 1 out of 1 says nothing
+  const mobs = [...(it?.mobs || [])].sort((a, b) => sure(b) - sure(a) || b.times / b.kills - a.times / a.kills || b.times - a.times);
+  // "From" and how often, for everything that isn't a mob's corpse
+  const other = [];
+  for (const g of L.data?.gathering || []) {
+    const got = g.items.find((i) => i.id === id); if (!got) continue;
+    const s = g.source, from = s.kind === "zone" ? esc(s.name) : s.kind === "object" ? `<a href="${WOWHEAD}/object=${s.id}">object ${s.id}</a>`
+      : s.kind === "npc" ? npc(s) : s.kind === "item" ? Site.link(s.id) : s.kind === "items" ? "items" : "not recorded";
+    other.push([esc(g.skill), from, `${got.times} / ${g.times}`, pct(got.times, g.times), got.count.toLocaleString("en")]);
+  }
+  const inst = (L.data?.instances || []).flatMap((x) => (x.drops || []).filter((d) => d.id === id)
+    .map((d) => [place(x.name, true), d.count.toLocaleString("en"), x.runs, x.runs ? (d.count / x.runs).toFixed(d.count / x.runs < 10 ? 1 : 0) : "–"]))
+    .sort((a, b) => b[3] - a[3]);
+  const de = (L.data?.gathering || []).flatMap((g) => g.skill === "Disenchanting" ? (g.from || []).filter((f) => f.id === id) : [])
+    .flatMap((f) => f.got.map((i) => [Site.link(i.id, { q: i.q }), i.count, f.times]));
+  const recent = (L.data?.recent || []).filter((r) => r.id === id).map((r) => [who(r.who) + (r.count > 1 ? ` <span class="small">×${r.count}</span>` : ""),
+    [r.npc ? npc({ id: r.npc, name: r.npcName }) : "", r.place ? place(r.place, r.inst) : ""].filter(Boolean).join(" · "), when(r.t)]);
+  return table("mobs", "Dropped by", ["Mob", ["Dropped"], ["Chance"]], mobs.map((m) => [npc(m), `${m.times} / ${m.kills}`, pct(m.times, m.kills)]),
+      "Out of the corpses looted in players' uploads. Mobs looted fewer than 10 times come last: low counts mean little.")
+    + table("inst", "In instances", ["Instance", ["Looted"], ["Runs"], ["Per run"]], inst)
+    + table("other", "Gathered from", ["Skill", "From", ["Times"], ["Chance"], ["Total"]], other)
+    + table("de", "Disenchants into", ["Gives", ["Total"], ["Disenchanted"]], de)
+    + table("recent", "Seen dropping", ["Who", "Where", ["When"]], recent);
+}
+
+function recipes() {
+  const all = C.data?.recipes || [], amount = (r) => r.reagents.find(([i]) => i === id)?.[1];
+  const makes = all.filter((r) => r.item === id), uses = all.filter((r) => amount(r));
+  // recipes a character knows first, then by the skill they need, highest first
+  uses.sort((a, b) => !!knows(b.spell).length - !!knows(a.spell).length || b.learn - a.learn || a.name.localeCompare(b.name));
+  const skill = (r) => `${esc(r.profession)}${r.learn ? ` ${r.learn}` : ""}`;
+  return table("makes", "Made by", ["Recipe", "Skill", "Materials"], makes.map((r) => [recipe(r) + (r.makes > 1 ? ` <span class="small">×${r.makes}</span>` : "") + pills(r.spell), skill(r),
+      r.reagents.map(([i, q]) => `${q} ${Site.link(i)}`).join(", ")]))
+    + table("uses", "Used in", ["Recipe", "Skill", ["Needs"], "Makes"], uses.map((r) => [recipe(r) + pills(r.spell), skill(r), amount(r), r.item ? Site.link(r.item) : '<span class="small">enchant</span>']));
+}
+
+function holders() {
+  const rows = [];
+  for (const p of L.data?.players || []) for (const [k, label] of [["loot", "looted"], ["gathered", "gathered"], ["made", "crafted"]]) {
+    const n = (p[k] || []).find((i) => i.id === id)?.count; if (n) rows.push([who(p.name), `${label} ${n.toLocaleString("en")}`]);
+  }
+  for (const c of D.data?.addon?.characters || []) if ((c.worn || []).some((w) => w.id === id)) rows.push([who(c.name), "wearing it"]);
+  if (T.data) {
+    for (const i of T.data.inventory || []) if (+i.item === id && i.qty) rows.push([who(i.name), `${i.qty.toLocaleString("en")} ${PLACES[i.place] || esc(i.place)}`]);
+  } else for (const i of D.data?.items || []) if (i.id === id) for (const [n, where] of Object.entries(i.who)) rows.push([who(n), Object.keys(where).map((p) => PLACES[p] || esc(p)).join(", ")]);
+  const by = new Map(); for (const [n, t] of rows) by.set(n, [...(by.get(n) || []), t]);
+  return table("chars", "Your characters", ["Character", "Has"], [...by].map(([n, t]) => [n, t.join(" · ")]));
+}
+
+const itemOf = (r) => +String(r.itemString || "").split(":")[1] || 0;
+function trade() {
+  if (!T.data) return `<h2>Prices and sales</h2><div class="card empty">${T.loading ? "Loading…" : T.error ? `<span class="err">${esc(T.error)}</span><br>` : "Your prices, sales and stock are behind the admin password."}
+    ${T.loading ? "" : '<div style="margin-top:10px"><button data-act="signin">Sign in</button></div>'}</div>`;
+  const cp = T.data.craftprofit?.prices?.[id], sales = (T.data.ledger.sales || []).filter((r) => itemOf(r) === id), buys = (T.data.ledger.buys || []).filter((r) => itemOf(r) === id);
+  const n = (rows) => rows.reduce((t, r) => t + r.quantity * r.n, 0), money = (rows) => rows.reduce((t, r) => t + r.price * r.quantity * r.n, 0);
+  const box = (value, label) => `<div class="bigstat"><div class="n">${value}</div><div class="l">${label}</div></div>`;
+  const ah = sales.filter((r) => r.source === "Auction"), vendor = sales.filter((r) => r.source === "Vendor"), last = (rows) => Math.max(...rows.map((r) => r.time));
+  const boxes = [
+    cp ? box(fmt(cp[0]), `Auction House, ${cp[1] === "mv" ? "market value" : "lowest buyout"}, scanned ${when(cp[3])}`) : "",
+    ah.length ? box(fmt(money(ah) / n(ah)), `received each, ${n(ah).toLocaleString("en")} sold on the AH, last ${when(last(ah))}`) : "",
+    vendor.length ? box(fmt(money(vendor) / n(vendor)), `each, ${n(vendor).toLocaleString("en")} sold to vendors`) : "",
+    buys.length ? box(fmt(money(buys) / n(buys)), `paid each, ${n(buys).toLocaleString("en")} bought, last ${when(last(buys))}`) : ""].join("");
+  return `<h2>Prices and sales</h2>${boxes ? `<div class="big">${boxes}</div>` : '<div class="card empty">No price, sale or purchase of this item in your uploads.</div>'}`;
+}
+
+function render() {
+  const known = Site.name(id), title = known || (id ? `Item ${id}` : "Find an item");
+  document.title = `${title} · WoW Forever`;
+  const h = document.getElementById("name");
+  h.textContent = title; h.className = id ? `q${Site.quality(id) ?? 1}` : "";
+  if (!id) { document.getElementById("sub").textContent = "Type a name in the search box at the top."; view.innerHTML = '<div class="card empty">Every item seen in loot or used in a recipe has a page: who drops it, what it makes, and who has it.</div>'; return; }
+  const vendor = C.data?.vendor?.[id], avg = C.data?.items?.[id]?.[2];
+  document.getElementById("sub").innerHTML = [`<a href="${WOWHEAD}/item=${id}" data-wh-rename-link="false">Wowhead</a>`, vendor ? `vendors sell it for ${fmt(vendor)}` : "",
+    avg ? `Wowhead's average AH price ${fmt(avg)}` : ""].filter(Boolean).join(" · ");
+  if (!L.data && !C.data && !D.data && failed.length < 3) return;  // nothing in yet
+  const open = drops() + recipes() + holders();
+  view.innerHTML = (failed.length ? `<p class="note err">Couldn't load ${failed.join(", ")}. Reload the page to try again.</p>` : "")
+    + trade() + (open || '<div class="card empty" style="margin-top:16px">Not seen in any loot upload, and no known recipe uses or makes it.</div>');
+  window.$WowheadPower?.refreshLinks?.();
+}
+
+async function signIn() {
+  T.loading = true; T.error = null; render();
+  try {
+    const r = await fetch("/craft/api/tsm", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 401 ? "Not signed in." : `The server answered ${r.status}.`);
+    T.data = await r.json();
+    try { const s = JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}"); if (!s.tsmSignedIn) localStorage.setItem(CRAFT_KEY, JSON.stringify({ ...s, tsmSignedIn: true })); } catch { /* not remembered */ }
+  } catch (e) { T.error = e.message || "Couldn't reach the server."; }
+  T.loading = false; render();
+}
+view.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.act === "signin") signIn();
+  else if (b.dataset.list) { openLists.has(b.dataset.list) ? openLists.delete(b.dataset.list) : openLists.add(b.dataset.list); render(); }
+});
+function pick() { id = +(/^#(\d+)$/.exec(location.hash)?.[1] || 0); openLists.clear(); }
+window.addEventListener("hashchange", () => { pick(); render(); window.scrollTo(0, 0); });
+
+pick(); render();
+const get = (url, into, what) => fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((d) => { into.data = d; }).catch(() => { failed.push(what); });
+Promise.all([Site.ready, get("/loot.json", L, "the loot data"), get("/craft/api/catalog", C, "the recipes"), get("/collection/data.json", D, "the characters")]).then(render);
+let signed = false; try { signed = !!JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}").tsmSignedIn; } catch { /* no storage */ }
+if (signed) signIn();  // otherwise only the button does: no password box for visitors
+</script>
+</body>
+</html>

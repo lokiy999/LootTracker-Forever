@@ -2,7 +2,7 @@
 
 The crafting calculator's service: the recipe database, Lokiy's TSM data, known recipes (Tradebook)
 and CraftProfit's auction prices, for forever.lokiy.dev/crafting/ (`site/crafting/index.html`;
-the older /craft/ redirects there, the API stays at /craft/api/).
+the older /craft/ redirects there, the API stays at /craft/api/). All files are uploaded on /upload/ (`site/upload/index.html`).
 
 | | |
 |---|---|

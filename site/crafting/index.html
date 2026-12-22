@@ -6,6 +6,7 @@
 <title>WoW Forever Crafting &amp; Collection</title>
 <meta name="description" content="Recipes known and missing, what to craft, crafting profit and collection for WoW Forever.">
 <link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/shared/site.css">
 <style>
   :root { color-scheme: dark; --bg: #101318; --glow: #14243a; --panel: #171c23; --panel-2: #1e242d; --line: #2c3540;
     --text: #e8ebef; --muted: #98a2ae; --faint: #8792a0; --accent: #6db7ff; --gold: #e3b453; --good: #4ade80; --bad: #f87171;
@@ -115,6 +116,7 @@
 </style>
 </head>
 <body>
+<script src="/shared/site.js"></script>
 <div class="wrap">
   <header>
     <div class="crest">WoW Forever · EU Normal · Horde</div>
@@ -127,7 +129,7 @@
   <p class="warn" id="stale" hidden></p>
   <main id="view"><div class="empty">Loading…</div></main>
   <footer>Item and spell details from <a href="https://www.wowhead.com/forever">Wowhead Forever</a>, recipes and where to learn them
-    also from <a href="https://tradebook.cc">Tradebook</a>. Not affiliated with Blizzard. <a href="/">Loot site</a></footer>
+    also from <a href="https://tradebook.cc">Tradebook</a>. Not affiliated with Blizzard.</footer>
 </div>
 <script>const whTooltips = { colorLinks: true, iconizeLinks: false, renameLinks: true };</script>
 <script src="https://wow.zamimg.com/js/tooltips.js" async></script>
@@ -180,7 +182,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const today = () => new Date().toLocaleDateString("en-CA");
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const nameOf = (id) => ITEMS[id]?.name ?? `item ${id}`;
-const itemLink = (id) => `<a href="${WOWHEAD}/item=${id}" data-wh-rename-link="${ITEMS[id] ? "false" : "true"}">${esc(nameOf(id))}</a>`;
+const itemLink = (id) => Site.link(id, { name: ITEMS[id]?.name });  // to its page, /item/
 const refreshTooltips = () => window.$WowheadPower?.refreshLinks?.();
 
 // ---------- state ----------
@@ -310,17 +312,20 @@ function summary(id) {
 // ---------- rendering ----------
 const GROUP_TABS = { overview: ["Overview"], recipes: ["Recipes"], plan: ["What to craft"], skill: ["Skill-up"],
   collection: ["Collection", { items: "Blues & epics", pets: "Mounts & pets", transmog: "Transmog" }],
-  sales: ["Sales and prices", { upload: "Upload", calc: "Calculator", prices: "Prices", batches: "Batches", tsm: "TSM data" }] };
+  sales: ["Sales and prices", { calc: "Calculator", prices: "Prices", batches: "Batches", tsm: "TSM data" }] };
 const VIEWS = { overview: () => overviewView(), recipes: () => catalogView(), plan: () => planView(), skill: () => skillView(),
-  items: () => itemsView(), pets: () => petsView(), transmog: () => transmogView(), upload: () => uploadView(),
+  items: () => itemsView(), pets: () => petsView(), transmog: () => transmogView(),
   calc: () => calcView(), prices: () => pricesView(), batches: () => batchesView(), tsm: () => tsmView() };
 const groupOf = (t) => Object.keys(GROUP_TABS).find((g) => g === t || GROUP_TABS[g][1]?.[t]);
-const lastIn = { collection: "items", sales: "upload" };  // the page of a group you were on
+const lastIn = { collection: "items", sales: "calc" };  // the page of a group you were on
 let tab = "overview", open = null;
 const view = document.getElementById("view");
 const tabs = document.getElementById("tabs"), subs = document.getElementById("subs");
 // #recipes, #plan ... and the old pages' links: /collection/#missing, /craft/#calc
 function openTab(t) {
+  if (t === "upload") { location.replace("/upload/"); return false; }  // moved there with the loot upload
+  const one = /^recipe-(\d+)$/.exec(t);  // an item page's link to one recipe
+  if (one) { C.jump = +one[1]; t = "recipes"; }
   if (t === "missing") { C.show = "missing"; t = "recipes"; }
   if (GROUP_TABS[t]?.[1]) t = lastIn[t];
   if (!VIEWS[t]) return false;
@@ -352,7 +357,7 @@ function render() {
   const locked = group === "sales" && !T.data;
   view.innerHTML = !locked ? VIEWS[tab]() : T.error && T.error !== "signin" ? `<div class="card empty"><span class="err">${esc(T.error)}</span>
       <div style="margin-top:10px"><button class="btn" data-act="tsmload">Try again</button></div></div>`
-    : T.loading && S.tsmSignedIn ? '<div class="empty">Loading your data…</div>' : signIn("Your sales, prices and uploads are");
+    : T.loading && S.tsmSignedIn ? '<div class="empty">Loading your data…</div>' : signIn("Your sales and prices are");
   if (tab === "batches" && !locked) updateBatchCost();
   refreshTooltips();
 }
@@ -634,7 +639,7 @@ function dataAge(warnOnly) {
 }
 
 function tsmView() {
-  if (!Object.keys(T.data.ledger).length) return '<div class="card empty">No TSM data yet. Upload TradeSkillMaster.lua under Upload.</div>';
+  if (!Object.keys(T.data.ledger).length) return '<div class="card empty">No TSM data yet. Send TradeSkillMaster.lua on the <a href="/upload/">Upload</a> page.</div>';
 
   const sales = tsmRows("sales"), buys = tsmRows("buys"), expense = tsmRows("expense"), income = tsmRows("income");
   const sum = (rows, f) => rows.reduce((t, r) => t + f(r), 0);
@@ -934,7 +939,7 @@ async function loadCatalog() {
   C.loading = false; render();
 }
 const catName = (id) => ITEMS[id]?.name ?? C.data?.items[id]?.[0] ?? `item ${id}`;
-const catLink = (id) => `<a href="${WOWHEAD}/item=${id}" data-wh-rename-link="false">${esc(catName(id))}</a>`;
+const catLink = (id) => Site.link(id, { q: C.data?.items[id]?.[1], name: ITEMS[id]?.name ?? C.data?.items[id]?.[0] });
 
 // Latest TSM purchase (price each) and auction sale (listing price) per item, within TSM_DAYS
 let tsmIndexFor = null, tsmIndex = null;
@@ -1059,6 +1064,10 @@ function catalogView() {
   if (C.error) return `<div class="card empty"><span class="err">${esc(C.error)}</span>
     <div style="margin-top:10px"><button class="btn" data-act="catload">Try again</button></div></div>`;
   if (!C.data || (!D.data && !D.error)) return '<div class="empty">Loading the recipes…</div>';
+  if (C.jump) {
+    const r = allRecipes().find((x) => x.spell === C.jump); C.jump = null;
+    if (r) { Object.assign(C, { prof: "all", show: "all", char: "", priced: false, q: r.name, open: r.spell }); if (!r.source.length && !r.where?.length) C.sourced = false; }
+  }
   const known = knownBy(), q = C.q.trim().toLowerCase();
   if (C.char && !names().includes(C.char)) C.char = "";
   const has = (r) => C.char ? !!known.get(r.spell)?.includes(C.char) : known.has(r.spell);
@@ -1313,7 +1322,7 @@ const who = (n) => `<span style="color:${charColor[first(n)] || "inherit"}">${es
 const dayOf = (t) => t ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 const seenOn = (d) => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
   : '<span class="small">before tracking</span>';
-const qItem = (i) => `<a class="q${i.quality ?? 1}" href="${WOWHEAD}/item=${i.id}" data-wh-rename-link="false">${esc(i.name || `item ${i.id}`)}</a>`;
+const qItem = (i) => Site.link(i.id, { q: i.quality, name: i.name || null });
 const spellLink = (r) => `<a href="${WOWHEAD}/spell=${r.spell}" data-wh-rename-link="false">${esc(r.name || `spell ${r.spell}`)}</a>`;
 const colMatch = (s) => !D.q || s.toLowerCase().includes(D.q.trim().toLowerCase());
 const isChar = (n) => !D.char || first(n) === D.char;
@@ -1446,51 +1455,6 @@ function transmogView() {
   return `<p class="note">Appearances collected for the account: ${have.toLocaleString("en")} of ${total.toLocaleString("en")} (${pct(have, total)}%). Read on ${who(t.from)}, ${dayOf(t.read)}.</p>
     <div class="profs">${t.slots.map((s) => `<div class="prof"><span class="top"><b>${esc(s.name || `Category ${s.cat}`)}</b><span class="lvl">${s.have.toLocaleString("en")} / ${s.total.toLocaleString("en")}</span></span>
       ${meter(s.have, s.total)}<span class="small">${pct(s.have, s.total)}% collected</span></div>`).join("")}</div>`;
-}
-
-// ---------- uploads: one box for the three files ----------
-const FILES = [
-  { key: "TradeSkillMaster", re: /^TradeSkillMasterDB\s*=/m, route: "upload", gives: "sales, purchases, inventory, gold",
-    how: "Upload it from every computer you play on: rows that are already here are skipped.",
-    ok: (b) => { const parts = Object.entries(b.added).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
-      return (parts.length ? `added ${parts.join(", ")}` : "nothing new, everything was already here") + (b.recipeDiffs?.length ? `. The game's recipes differ from the database: ${b.recipeDiffs.join("; ")}` : ""); } },
-  { key: "CraftProfit", re: /^CraftProfitDB\s*=/m, route: "craftprofit", gives: "auction prices of every item",
-    how: "Run CraftProfit Scan at the Auction House first.",
-    ok: (b) => `${b.items} prices from the ${b.market} Auction House, scanned ${when(b.lastScan)}; ${b.updated} newer than what was here` },
-  { key: "Tradebook", re: /^TradebookDB\s*=/m, route: "tradebook", gives: "known recipes, profession levels, cooldowns",
-    how: "Open each profession's window once first (after learning a recipe too).",
-    ok: (b) => `${Object.entries(b.characters).map(([n, p]) => `${n}: ${Object.entries(p).map(([k, v]) => `${v} ${k}`).join(", ")}`).join(" · ")}; ${b.added ? `${b.added} new recipe${b.added === 1 ? "" : "s"}` : "no new recipes"}` }];
-async function uploadFiles() {
-  const files = [...document.getElementById("upFile").files];
-  if (!files.length) { T.msgs = [{ err: "Choose one or more of the three files first." }]; return render(); }
-  T.busy = true; T.msgs = []; render();
-  for (const file of files) {
-    try {
-      const text = await file.text(), kind = FILES.find((k) => k.re.test(text));
-      if (!kind) throw new Error("this isn't one of the three files");
-      const r = await fetch(`/craft/api/tsm/${kind.route}`, { method: "POST", body: file });
-      const body = await r.json().catch(() => ({}));
-      if (r.status === 401) throw new Error("sign in with the admin password first (reload the page if the box didn't appear)");
-      if (!r.ok) throw new Error(body.error || `the server answered ${r.status}`);
-      T.msgs.push({ ok: `${file.name}: ${kind.ok(body)}.` });
-    } catch (e) { T.msgs.push({ err: `${file.name}: ${e.message}` }); }
-  }
-  await loadTSM();
-  T.busy = false; render();
-}
-function uploadView() {
-  const tb = T.data?.tradebook?.[0], tsm = T.data?.uploads?.[0], cp = T.data?.craftprofit?.uploads?.[0];
-  const last = { TradeSkillMaster: tsm?.at, CraftProfit: cp?.at, Tradebook: tb?.at };
-  return `<div class="card pad"><h2 style="margin-top:0">Upload your game files</h2>
-      <div class="row"><input type="file" id="upFile" accept=".lua" multiple aria-label="Game files">
-        <button class="btn primary" data-act="upload"${T.busy ? " disabled" : ""}>${T.busy ? "Uploading…" : "Upload"}</button></div>
-      <p class="small" style="margin:8px 2px 0">Log out of the game first, so the files are written. Then pick one, two or all three from
-        <code>World of Warcraft\\_forever_\\WTF\\Account\\&lt;account&gt;\\SavedVariables</code> (hold Ctrl to pick several). The page sees which is which.</p>
-      ${(T.msgs || []).map((m) => `<p class="${m.err ? "err" : "ok"}">${esc(m.err || m.ok)}</p>`).join("")}</div>
-    ${grid([["File"], ["Gives"], ["Before you log out"], ["Last upload", 1]], FILES.map((k) => `<tr><td><b>${k.key}.lua</b></td><td>${k.gives}</td>
-      <td class="small">${k.how}</td><td class="num">${last[k.key] ? age(new Date(last[k.key] * 1000).toISOString()) : '<span class="warn">never</span>'}</td></tr>`))}
-    ${dataAge(false)}${cpAge()}
-    <p class="note">Overview and Collection follow within about 5 minutes of an upload; everything else changes at once.</p>`;
 }
 
 // ---------- skill-up planner ----------
@@ -1660,7 +1624,7 @@ view.addEventListener("click", (e) => {
     form.saleRecipe = recipe;
     S.sales.push({ id: uid(), created: Date.now(), recipe, date: document.getElementById("sDate").value || today(), qty, price });
     save(); render();
-  } else if (d.act === "upload") uploadFiles();
+  }
   else if (d.act === "colload") { D.error = null; render(); loadCollection(); }
   else if (d.act === "tsmload") loadTSM();
   else if (d.act === "catload") { loadCatalog(); render(); }

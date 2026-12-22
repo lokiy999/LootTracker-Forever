@@ -6,6 +6,7 @@
 <title>WoW Forever Loot</title>
 <meta name="description" content="Drop rates and loot on WoW Forever, recorded by players with LootTracker Forever and Wowhead Looter.">
 <link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/shared/site.css">
 <style>
   :root { color-scheme: dark; --bg: #101318; --glow: #14243a; --panel: #171c23; --panel-2: #1e242d; --line: #2c3540;
     --text: #e8ebef; --muted: #98a2ae; --faint: #8792a0; --accent: #6db7ff;
@@ -98,6 +99,7 @@
 </style>
 </head>
 <body>
+<script src="/shared/site.js"></script>
 <div class="wrap">
   <header>
     <div class="crest">LootTracker Forever</div>
@@ -115,7 +117,7 @@
     sent one, and otherwise from looted corpses. Gathering, disenchanting and crafting have their own tabs and never count as drops. Low counts mean
     little: check the numbers next to each rate.</p>
   <footer>Item and NPC details from <a href="https://www.wowhead.com/forever">Wowhead</a>.
-    Not affiliated with Blizzard. <a href="/upload/">Upload your data</a> · <a href="/crafting/">Crafting &amp; collection</a> · <a href="/collection/">Collection</a></footer>
+    Not affiliated with Blizzard.</footer>
 </div>
 <script>const whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: true };</script>
 <script src="https://wow.zamimg.com/js/tooltips.js"></script>
@@ -125,10 +127,10 @@
   const gold = (c) => { c = c || 0; const g = Math.floor(c / 10000), s = Math.floor(c / 100) % 100;
     return g ? `${g.toLocaleString()}g ${s}s` : s ? `${s}s ${c % 100}c` : `${c}c`; };
   const pct = (a, b) => b ? `${(a / b * 100).toFixed(a / b < .1 ? 2 : 1)}%` : "–";
-  const item = (i) => `<a class="q${i.q ?? 1}" href="${WOWHEAD}/item=${i.id}">item ${i.id}</a>`;
+  const item = (i) => Site.link(i.id, { q: i.q });  // to its page, /item/
   const npc = (m) => `<a href="${WOWHEAD}/npc=${m.id}">${esc(m.name || `NPC ${m.id}`)}</a>`;
   // an item as its icon alone (Wowhead adds the icon and the tooltip; the name isn't filled in)
-  const icon = (i) => `<a class="q${i.q ?? 1} ico" href="${WOWHEAD}/item=${i.id}" data-wh-rename-link="false" aria-label="item ${i.id}"></a>`;
+  const icon = (i) => Site.link(i.id, { q: i.q, text: "", cls: "ico" });
   const spell = (id) => `<a href="${WOWHEAD}/spell=${id}">spell ${id}</a>`;
   const secs = (s) => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "–";
   const CLASS = { WARRIOR: "#c69b6d", PALADIN: "#f48cba", HUNTER: "#aad372", ROGUE: "#fff468", PRIEST: "#ffffff",
@@ -152,13 +154,13 @@
     mobs: { label: "Mobs", key: (m) => `${m.name} ${m.id}`, head: ["Mob", ["Kills", 1], ["Looted", 1], ["Gold each", 1], ["Items seen", 1]],
       list: () => data.mobs, id: (m) => m.id, row: (m) => [npc(m), m.seen ?? m.kills, m.kills, gold(m.copper / m.kills | 0), m.drops.length],
       sub: (m) => m.drops.map((d) => [item(d), `${d.times} / ${m.kills}`, pct(d.times, m.kills), d.count]) },
-    items: { label: "Items", key: (i) => `${i.id}`, head: ["Item", ["Times dropped", 1], ["Total", 1]],
+    items: { label: "Items", key: (i) => `${Site.name(i.id) || ""} ${i.id}`, head: ["Item", ["Times dropped", 1], ["Total", 1]],
       list: () => data.items, id: (i) => i.id, row: (i) => [item(i), i.times, i.count],
       sub: (i) => i.mobs.map((m) => [npc(m), `${m.times} / ${m.kills}`, pct(m.times, m.kills)]) },
     instances: { label: "Instances", custom: () => renderInstances() },
     zones: { label: "Zones", key: (z) => z.name, head: ["Zone", ["Looted", 1], ["Items", 1], ["Gold", 1]],
       list: () => listOf("zones").filter((z) => !z.instance), row: (z) => [esc(z.name), z.corpses, z.items, gold(z.copper)] },
-    gathering: { label: "Gathering", key: (g) => `${g.skill} ${g.source.name || ""} ${g.source.id || ""}`,
+    gathering: { label: "Gathering", key: (g) => `${g.skill} ${g.source.name || ""} ${g.source.id || ""} ${g.items.map((i) => Site.name(i.id) || "").join(" ")}`,
       head: ["Skill", "From", ["Times", 1], ["Items", 1]],
       list: () => listOf("gathering"), id: (g) => `${g.skill}|${srcKey(g.source)}`,
       row: (g) => [esc(g.skill), source(g.source), g.times, g.items.length],
@@ -169,7 +171,7 @@
           f.id ? item({ id: f.id }) : '<span class="small">not recorded (addon before 0.5.0)</span>', `${f.times}×`,
           f.got.map((i) => `${item(i)} ×${i.count}`).join(", ")])];
       } },
-    crafting: { label: "Crafting", empty: "Nothing crafted yet: LootTracker Forever records crafting from version 0.5.0.", key: (c) => `${c.id} ${c.by.join(" ")}`, head: ["Item", "Recipe", ["Made", 1], ["Crafts", 1], "By"],
+    crafting: { label: "Crafting", empty: "Nothing crafted yet: LootTracker Forever records crafting from version 0.5.0.", key: (c) => `${Site.name(c.id) || ""} ${c.id} ${c.by.join(" ")}`, head: ["Item", "Recipe", ["Made", 1], ["Crafts", 1], "By"],
       list: () => listOf("crafting"), row: (c) => [item(c), c.spell ? spell(c.spell) : "–", c.count, c.times,
         esc(c.by.map((n) => n.split("-")[0]).join(", "))] },
     players: { label: "Characters", key: (p) => `${p.name} ${p.class || ""}`,
@@ -228,7 +230,7 @@
   function renderInstances() {
     const view = document.getElementById("view");
     view.className = "";
-    const match = (x) => !term || [x.name, ...x.bosses.map((b) => b.name), ...x.mobs.map((m) => m.name), ...x.drops.map((d) => d.id)]
+    const match = (x) => !term || [x.name, ...x.bosses.map((b) => b.name), ...x.mobs.map((m) => m.name), ...x.drops.flatMap((d) => [d.id, Site.name(d.id)])]
       .some((v) => String(v ?? "").toLowerCase().includes(term));
     const list = listOf("instances").filter(match).sort(INST.sort === "last" ? (a, b) => (b.last || 0) - (a.last || 0)
       : INST.sort === "name" ? (a, b) => a.name.localeCompare(b.name) : () => 0);
@@ -364,12 +366,22 @@
   for (const [k, t] of Object.entries(TABS)) {
     const b = document.createElement("button");
     b.className = "tab"; b.dataset.t = k; b.role = "tab"; b.textContent = t.label;
-    b.onclick = () => { tab = k; open = null; if (k === "overview") { term = ""; document.getElementById("q").value = ""; } render(); };
+    b.onclick = () => { tab = k; open = null; history.replaceState(null, "", k === "overview" ? location.pathname : `#${k}`); if (k === "overview") { term = ""; document.getElementById("q").value = ""; } render(); };
     document.getElementById("tabs").append(b);
   }
   document.getElementById("q").oninput = (e) => { term = e.target.value.trim().toLowerCase(); render(); };
 
-  fetch("loot.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
+  // #items opens that tab, #instances:Stratholme also filters it (the item pages link that way)
+  function fromHash() {
+    const [t, ...rest] = location.hash.slice(1).split(":");
+    if (!TABS[t]) return;
+    let q = rest.join(":"); try { q = decodeURIComponent(q); } catch (e) { /* as it came */ }
+    tab = t; open = null; term = q.trim().toLowerCase(); document.getElementById("q").value = q;
+  }
+  window.addEventListener("hashchange", () => { fromHash(); if (data) render(); });
+  fromHash();
+
+  Promise.all([fetch("loot.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }), Site.ready]).then(([d]) => {
     data = d;
     document.getElementById("updated").textContent = `${d.uploaders} player${d.uploaders === 1 ? "" : "s"}, updated ${new Date(d.updated * 1000).toLocaleString()}`;
     const blue = (d.recent || []).filter((x) => x.q === 3).length, epic = (d.recent || []).filter((x) => x.q >= 4).length;

@@ -1,0 +1,22 @@
+/* The bar on top of every page: menu and item search (site/shared/site.js). The page's own colours, with fallbacks. */
+.sitebar { background: var(--panel, #171c23); border-bottom: 1px solid var(--line, #2c3540); }
+.sitebar .in { max-width: 1040px; margin: 0 auto; padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.sitebar nav { display: flex; gap: 2px; }
+.sitebar nav a { color: var(--muted, #98a2ae); text-decoration: none; font: 500 .92rem/1.4 Inter, sans-serif; padding: 6px 11px; border-radius: 8px; white-space: nowrap; }
+.sitebar nav a:hover { color: var(--text, #e8ebef); }
+.sitebar nav a[aria-current] { color: var(--text, #e8ebef); background: var(--panel-2, #1e242d); box-shadow: inset 0 0 0 1px var(--line, #2c3540); }
+.sitebar .find { position: relative; flex: 1 1 200px; max-width: 340px; margin-left: auto; }
+.sitebar input { width: 100%; box-sizing: border-box; padding: 6px 11px; font: 400 .92rem/1.4 Inter, sans-serif; color: var(--text, #e8ebef);
+  background: var(--bg, #101318); border: 1px solid var(--line, #2c3540); border-radius: 8px; }
+.sitebar input:focus-visible, .sitebar a:focus-visible { outline: 2px solid var(--accent, #6db7ff); outline-offset: 1px; }
+.sitebar ul { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+  background: var(--panel, #171c23); border: 1px solid var(--line, #2c3540); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.sitebar li { padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: .92rem; overflow-wrap: anywhere; }
+.sitebar li[aria-selected="true"], .sitebar li.pick:hover { background: var(--panel-2, #1e242d); }
+.sitebar li.none { color: var(--faint, #8792a0); cursor: default; }
+.sitebar .q0 { color: #9d9d9d; } .sitebar .q1 { color: #fff; } .sitebar .q2 { color: #1eff00; }
+.sitebar .q3 { color: #3d8bff; } .sitebar .q4 { color: #b048f8; } .sitebar .q5 { color: #ff8000; }
+@media (max-width: 600px) {
+  .sitebar .in { padding: 6px 8px; } .sitebar nav { width: 100%; } .sitebar nav a { flex: 1 1 auto; text-align: center; padding: 6px 8px; }
+  .sitebar .find { max-width: none; }
+}

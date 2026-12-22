@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Upload Loot Data</title>
+  <title>Upload · WoW Forever</title>
   <meta name="description" content="Send your LootTracker Forever or Wowhead Looter data to forever.lokiy.dev.">
   <meta name="robots" content="noindex">
   <link rel="stylesheet" href="/fonts/fonts.css">
+  <link rel="stylesheet" href="/shared/site.css">
   <style>
     :root {
       color-scheme: dark;
-      --bg: #121014; --glow: #2a2112; --panel: #1b181d; --panel-2: #231f26; --line: #342e37;
-      --text: #ece8e1; --muted: #a39b93; --faint: #948b83; --gold: #e8b64c; --gold-soft: rgba(232, 182, 76, 0.13);
-      --ok: #5fd07a; --bad: #ff6b6b;
+      --bg: #101318; --glow: #14243a; --panel: #171c23; --panel-2: #1e242d; --line: #2c3540;
+      --text: #e8ebef; --muted: #98a2ae; --faint: #8792a0; --accent: #6db7ff; --ok: #4ade80; --bad: #f87171; --warn: #e3b453;
     }
     * { box-sizing: border-box; }
     body {
@@ -20,11 +20,9 @@
       background: radial-gradient(1000px 420px at 50% -8%, var(--glow), transparent 70%), var(--bg);
       font: 15px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    a { color: var(--gold); }
-    main { max-width: 640px; margin: 0 auto; padding: 56px 16px 64px; position: relative; }
-    .back { position: absolute; left: 16px; top: 18px; color: var(--muted); text-decoration: none; font-size: .9rem; }
-    .back:hover { color: var(--text); }
-    .crest { font: 700 .78rem Inter; letter-spacing: .25em; text-transform: uppercase; color: var(--gold); }
+    a { color: var(--accent); }
+    main { max-width: 720px; margin: 0 auto; padding: 34px 16px 64px; }
+    .crest { font: 700 .78rem Inter; letter-spacing: .25em; text-transform: uppercase; color: var(--accent); }
     h1 { font: 700 clamp(1.8rem, 6vw, 2.6rem)/1.1 Cinzel, Georgia, serif; margin: 8px 0 10px; }
     p { color: var(--muted); margin: 0 0 12px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-top: 22px; }
@@ -36,76 +34,94 @@
     label:first-child { margin-top: 0; }
     input[type=text] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
       background: var(--panel-2); color: var(--text); font: inherit; }
-    input[type=text]:focus { outline: 2px solid var(--gold-soft); border-color: var(--gold); }
+    input[type=text]:focus { outline: 2px solid rgba(109, 183, 255, .25); border-color: var(--accent); }
     .drop { display: block; border: 1.5px dashed var(--line); border-radius: 10px; padding: 22px 14px; text-align: center;
       color: var(--muted); cursor: pointer; background: var(--panel-2); }
-    .drop.over, .drop:hover, .drop:focus-within { border-color: var(--gold); color: var(--text); }
-    .drop:focus-within { outline: 2px solid var(--gold-soft); }
+    .drop.over, .drop:hover, .drop:focus-within { border-color: var(--accent); color: var(--text); }
+    .drop:focus-within { outline: 2px solid rgba(109, 183, 255, .25); }
     /* hidden from view but still reachable with Tab (display: none took it out of keyboard reach) */
     .drop { position: relative; }
     .drop input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
     .drop b { color: var(--text); }
     button { margin-top: 18px; width: 100%; padding: 11px; border: 0; border-radius: 8px; font: 600 1rem Inter, sans-serif;
-      background: var(--gold); color: #1a140a; cursor: pointer; }
+      background: var(--accent); color: #0c1420; cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
-    .msg { margin-top: 16px; padding: 12px 14px; border-radius: 8px; display: none; }
-    .msg.ok { display: block; background: rgba(95, 208, 122, .1); border: 1px solid rgba(95, 208, 122, .35); }
-    .msg.bad { display: block; background: rgba(255, 107, 107, .1); border: 1px solid rgba(255, 107, 107, .35); }
-    .msg.wait { display: block; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
-    .msg dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 10px 0 0; color: var(--muted); font-size: .9rem; }
-    .msg dd { margin: 0; color: var(--text); }
+    .files { list-style: none; margin: 14px 0 0; padding: 0; }
+    .files li { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); margin-top: 8px; overflow-wrap: anywhere; }
+    .files .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+    .files .kind { color: var(--muted); font-size: .88rem; }
+    .files .say { font-size: .9rem; color: var(--muted); margin-top: 4px; }
+    .files li.ok .say { color: var(--ok); } .files li.bad .say { color: var(--bad); }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 8px 0 0; color: var(--muted); font-size: .88rem; }
+    dd { margin: 0; color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; font-size: .8rem; } tr:last-child td { border-bottom: 0; }
+    td:last-child, th:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+    td:first-child { min-width: 8.6em; } td b { overflow-wrap: anywhere; } @media (max-width: 500px) { td b { font-size: .74rem; } } .old { color: var(--warn); }
+    h2 { font: 600 1.05rem Inter, sans-serif; margin: 0 0 10px; } h2.next { margin-top: 20px; }
+    details + details { margin-top: 10px; } summary { cursor: pointer; font-weight: 600; } details ol, details p { margin-top: 10px; }
     .small { font-size: .85rem; color: var(--faint); }
-    .done { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-    .done a { flex: 1 1 200px; text-align: center; padding: 11px; border-radius: 8px; font-weight: 600; text-decoration: none; }
-    .done .home { background: var(--gold); color: #1a140a; }
-    .done .again { border: 1px solid var(--line); color: var(--text); background: var(--panel-2); }
   </style>
 </head>
 <body>
+<script src="/shared/site.js"></script>
 <main>
-  <a class="back" href="/">← Loot</a>
-  <div class="crest">LootTracker Forever</div>
-  <h1>Upload your loot data</h1>
-  <p>Send what your LootTracker Forever addon recorded, or your Wowhead Looter file if that's what you run. Lokiy checks
-    every upload before it shows up on the site.</p>
-
-  <div class="card">
-    <ol>
-      <li><b>Log out</b> or type <code>/reload</code> in game: WoW only saves addon data then.</li>
-      <li>Find your file: <code>World of Warcraft\_forever_\WTF\Account\&lt;ACCOUNT&gt;\SavedVariables\LootTrackerForever.lua</code>
-        (or <code>+Wowhead_Looter.lua</code> in the same folder: only its loot is used, and it has less detail than our addon)</li>
-      <li>Enter your upload code (from Lokiy), choose the file and press Upload.</li>
-      <li>Once it says your file is safe on the server, you can clear your data in game with
-        <code>/ltf reset confirm</code> so the file stays small. Your next upload then only holds what's new.</li>
-    </ol>
-    <p class="small"><b>Combat logs too:</b> in dungeons the game hides from addons which mob died. Your combat log has it:
-      upload <code>World of Warcraft\_forever_\Logs\WoWCombatLog-….txt</code> the same way. Your browser reads it here and
-      sends only the mobs that died to you or your group (which mob, when, where); everything else, other players'
-      names included, stays on your PC. LootTracker Forever doesn't switch combat logging on or off: that's up to you
-      (<code>/combatlog</code>) or an addon like Chronicle Companion. If Chronicle Sidekick moved your log, it's in
-      <code>World of Warcraft\_forever_\ChronicleSidekick\</code>.</p>
-  </div>
+  <div class="crest">WoW Forever</div>
+  <h1>Upload your game files</h1>
+  <p>One box for every file: choose one or several, and the page sees which is which.</p>
 
   <form class="card" id="form">
-    <label for="code">Upload code</label>
-    <input type="text" id="code" autocomplete="off" spellcheck="false" placeholder="From Lokiy" required>
-    <label for="file">Your LootTrackerForever.lua, +Wowhead_Looter.lua or a WoWCombatLog….txt</label>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".lua,.txt">
-      <span id="file-name">Click to choose the file, or drop it here</span>
+      <input type="file" id="file" accept=".lua,.txt" multiple>
+      <span><b>Click to choose files</b>, or drop them here</span>
     </label>
+    <ul class="files" id="files" aria-live="polite"></ul>
+    <div id="code-row"><label for="code">Upload code</label>
+      <input type="text" id="code" autocomplete="off" spellcheck="false" placeholder="From Lokiy">
+      <p class="small" style="margin:6px 0 0">For loot files only. This browser remembers it.</p></div>
     <button type="submit" id="send" disabled>Upload</button>
-    <div class="msg" id="msg" role="status"></div>
   </form>
-  <p class="small" style="margin-top:16px">Only the file you choose is sent. It's checked as data and never run. It holds your characters'
-    names, what you looted, and the names of players you grouped with. From a combat log only the mob deaths are sent.</p>
+
+  <div class="card">
+    <h2>Before you upload</h2>
+    <ol>
+      <li><b>Log out</b> or type <code>/reload</code> in game: WoW only saves addon data then.</li>
+      <li>The files are in <code>World of Warcraft\_forever_\WTF\Account\&lt;ACCOUNT&gt;\SavedVariables</code>.
+        Hold Ctrl to choose several.</li>
+    </ol>
+    <h2 class="next">Loot, for everyone with a code</h2>
+    <table><thead><tr><th>File</th><th>Gives</th><th>Newest here</th></tr></thead><tbody>
+      <tr><td><b>LootTrackerForever.lua</b></td><td>loot, kills, runs, mounts and pets</td><td id="age-loot">–</td></tr>
+      <tr><td><b>+Wowhead_Looter.lua</b></td><td>loot only, with less detail</td><td></td></tr>
+      <tr><td><b>WoWCombatLog….txt</b></td><td>which mobs died in dungeons</td><td></td></tr></tbody></table>
+    <h2 class="next">Crafting, for Lokiy only</h2>
+    <table><thead><tr><th>File</th><th>Gives</th><th>Last upload</th></tr></thead><tbody>
+      <tr><td><b>TradeSkillMaster.lua</b></td><td>sales, purchases, stock, gold<div class="small">From every computer you play on: rows already here are skipped.</div></td><td id="age-tsm">–</td></tr>
+      <tr><td><b>CraftProfit.lua</b></td><td>Auction House prices<div class="small">Run a CraftProfit scan at the Auction House first.</div></td><td id="age-cp">–</td></tr>
+      <tr><td><b>Tradebook.lua</b></td><td>known recipes, levels, cooldowns<div class="small">Open each profession's window once first.</div></td><td id="age-tb">–</td></tr></tbody></table>
+  </div>
+
+  <div class="card">
+    <details><summary>After a loot upload</summary>
+      <p>Lokiy checks other players' uploads before they show up on the site. Once a file says it's safe on the server, you can
+        clear your data in game with <code>/ltf reset confirm</code> so it stays small. Your next upload then only holds what's new.</p></details>
+    <details><summary>Combat logs</summary>
+      <p>In dungeons the game hides from addons which mob died. Your combat log has it: choose
+        <code>World of Warcraft\_forever_\Logs\WoWCombatLog-….txt</code>. Your browser reads it here and sends only the mobs that died
+        to you or your group (which mob, when, where); everything else, other players' names included, stays on your PC.</p>
+      <p>LootTracker Forever doesn't switch combat logging on or off: that's up to you (<code>/combatlog</code>) or an addon like
+        Chronicle Companion. If Chronicle Sidekick moved your log, it's in <code>World of Warcraft\_forever_\ChronicleSidekick\</code>.</p></details>
+    <details><summary>What is sent</summary>
+      <p>Only the files you choose. They're checked as data and never run. A loot file holds your characters' names, what you looted,
+        and the names of players you grouped with.</p></details>
+  </div>
 </main>
 <script src="combatlog.js"></script>
 <script>
   "use strict";
-  const $ = (id) => document.getElementById(id);
-  const MAX_MB = 32;
-  let file = null;
+  const $ = (id) => document.getElementById(id), MB = 1024 * 1024, MAX_MB = 32;
+  const CRAFT_KEY = "forever-craft-v1";  // the crafting page's saved state: its tsmSignedIn says this browser has signed in
   const store = {
     get() { try { return localStorage.getItem("lootUploadCode") || ""; } catch (e) { return ""; } },
     set(v) { try { localStorage.setItem("lootUploadCode", v); } catch (e) {} },
@@ -115,92 +131,141 @@
   $("code").value = fromLink || store.get();
   if (fromLink) history.replaceState(null, "", location.pathname);
 
-  function ready() { $("send").disabled = !(file && $("code").value.trim()); }
-  function pick(f) {
-    file = f || null;
-    $("file-name").innerHTML = "";
-    if (!file) { $("file-name").textContent = "Click to choose the file, or drop it here"; ready(); return; }
-    const b = document.createElement("b"); b.textContent = file.name;
-    $("file-name").append(b, ` · ${(file.size / 1024).toFixed(0)} KB`);
-    ready();
+  const when = (t) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const num = (n) => (typeof n === "number" ? n.toLocaleString("en") : "–");
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+  // Which file is which, by what's in it (the name can be anything). loot: needs the code; route: the crafting service,
+  // behind the admin password.
+  const KINDS = [
+    { re: /^TradeSkillMasterDB\s*=/m, label: "TradeSkillMaster: sales and stock", route: "upload", ok: (b) => {
+      const parts = Object.entries(b.added).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
+      return (parts.length ? `Added ${parts.join(", ")}` : "Nothing new, everything was already here")
+        + (b.recipeDiffs?.length ? `. The game's recipes differ from the database: ${b.recipeDiffs.join("; ")}` : ""); } },
+    { re: /^CraftProfitDB\s*=/m, label: "CraftProfit: Auction House prices", route: "craftprofit",
+      ok: (b) => `${b.items} prices from the ${b.market} Auction House, scanned ${when(b.lastScan)}; ${b.updated} newer than what was here` },
+    { re: /^TradebookDB\s*=/m, label: "Tradebook: known recipes", route: "tradebook",
+      ok: (b) => `${Object.entries(b.characters).map(([n, p]) => `${n}: ${Object.entries(p).map(([k, v]) => `${v} ${k}`).join(", ")}`).join(" · ")}; ${b.added ? plural(b.added, "new recipe") : "no new recipes"}` },
+    { re: /^LootTrackerForeverDB\s*=/m, label: "LootTracker Forever: loot", loot: true },
+    { re: /^LootTrackerDB\s*=/m, label: "Vanilla+ LootTracker", bad: "This is the Vanilla+ LootTracker's file. Upload that one on lokiy.dev/loot/upload." },
+    { re: /^wl[A-Za-z]\w*\s*=/m, label: "Wowhead Looter: loot", loot: true },
+  ];
+  const LOG = { label: "Combat log: mob deaths", loot: true, log: true };
+  let list = [], busy = false;  // { file, kind, state: "" | "wait" | "ok" | "bad", say, summary }
+
+  async function kindOf(file) {
+    if (/\.txt$/i.test(file.name)) return LOG;
+    if (file.size > MAX_MB * MB) return { label: "", bad: `The file is larger than ${MAX_MB} MB.` };
+    const text = await file.text().catch(() => null);
+    if (text == null) return { label: "", bad: "Your browser couldn't read this file." };
+    return KINDS.find((k) => k.re.test(text)) || { label: "Not recognised", bad: "This isn't one of the files listed below." };
   }
-  function show(kind, text, summary) {
-    const m = $("msg");
-    m.className = "msg " + kind;
-    m.textContent = text;
-    if (summary) {
-      const dl = document.createElement("dl");
-      const day = (t) => t ? new Date(t * 1000).toLocaleDateString() : "–";
-      // The fields validate.py's summary has (the V+ page's mobs / drops / runs don't exist here)
-      const num = (n) => (typeof n === "number" ? n.toLocaleString() : "–");
-      const rows = [["Characters", (summary.characters || []).join(", ") || "–"], ["Kills", num(summary.kills)],
-        ["Corpses looted", num(summary.corpses)], ["Items looted", num(summary.items)], ["Boss fights", num(summary.bosses)],
-        ["Events", num(summary.events)], ["Dates", `${day(summary.from)} – ${day(summary.to)}`]];
-      for (const [k, v] of rows) {
-        const dt = document.createElement("dt"); dt.textContent = k;
-        const dd = document.createElement("dd"); dd.textContent = String(v);
-        dl.append(dt, dd);
-      }
-      m.append(dl);
+  async function add(files) {
+    if (busy) return;
+    if (list.every((x) => x.state === "ok" || x.kind.bad)) list = [];  // the last round is finished: start a new list
+    for (const file of files) {
+      const kind = await kindOf(file), same = list.findIndex((x) => x.file.name === file.name);
+      const row = { file, kind, state: kind.bad ? "bad" : "", say: kind.bad || "" };
+      if (same >= 0) list[same] = row; else list.push(row);
     }
+    draw();
+  }
+  const waiting = () => list.filter((x) => !x.kind.bad && x.state !== "ok");
+  function draw() {
+    $("files").replaceChildren(...list.map((x) => {
+      const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+      const li = el("li", x.state, ""), top = el("div", "top", "");
+      top.append(el("b", "", x.file.name), el("span", "kind", [x.kind.label, x.file.size >= MB ? `${(x.file.size / MB).toFixed(1)} MB` : `${Math.ceil(x.file.size / 1024)} KB`].filter(Boolean).join(" · ")));
+      li.append(top);
+      if (x.say) li.append(el("div", "say", x.say));
+      if (x.summary) {
+        const s = x.summary, day = (t) => t ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–", dl = document.createElement("dl");
+        for (const [k, v] of [["Characters", (s.characters || []).join(", ") || "–"], ["Kills", num(s.kills)], ["Corpses looted", num(s.corpses)],
+          ["Items looted", num(s.items)], ["Boss fights", num(s.bosses)], ["Dates", `${day(s.from)} – ${day(s.to)}`]]) dl.append(el("dt", "", k), el("dd", "", String(v)));
+        li.append(dl);
+      }
+      return li;
+    }));
+    const todo = waiting(), needCode = todo.some((x) => x.kind.loot);
+    $("code-row").hidden = !needCode && list.length > 0;
+    $("send").disabled = busy || !todo.length || (needCode && !$("code").value.trim());
+    $("send").textContent = busy ? "Uploading…" : todo.length > 1 ? `Upload ${todo.length} files` : "Upload";
+    $("file").disabled = $("code").disabled = busy;
   }
 
-  $("file").addEventListener("change", (e) => pick(e.target.files[0]));
-  $("code").addEventListener("input", ready);
-  const drop = $("drop");
-  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
-  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); pick(e.dataTransfer.files[0]); });
+  async function sendLoot(x, code) {
+    let body = x.file;
+    if (x.kind.log) {
+      // Read here, on the PC: only the mobs that died to you or your group are sent (site/upload/combatlog.js)
+      let read;
+      try { read = await CombatLog.readFile(x.file, (p) => { x.say = `Reading your combat log on this PC… ${Math.round(p * 100)}%`; draw(); }); }
+      catch (e) { throw new Error("Your browser couldn't read that file."); }
+      const why = CombatLog.problem(read);
+      if (why) throw new Error(why);
+      body = new Blob([CombatLog.toLua(read)], { type: "text/plain" });
+      if (body.size > MAX_MB * MB) throw new Error("This combat log has too many mob deaths for one upload.");
+      x.say = "Uploading the mob deaths and checking them…"; draw();
+    }
+    const r = await fetch("/upload/api/upload", { method: "POST", headers: { "X-Upload-Code": code }, body });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || `Upload failed (${r.status}). Try again later.`);
+    store.set(code);
+    x.say = `${j.message} (uploaded as ${j.player})`; x.summary = j.summary;
+  }
+  async function sendCraft(x) {
+    const r = await fetch(`/craft/api/tsm/${x.kind.route}`, { method: "POST", body: x.file });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) throw new Error("This file needs the admin password. Press Upload again to sign in.");
+    if (!r.ok) throw new Error(j.error || `Upload failed (${r.status}). Try again later.`);
+    x.say = `${x.kind.ok(j)}.`;
+    signedIn(true);
+  }
+  function signedIn(set) {
+    try {
+      const s = JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}");
+      if (set && !s.tsmSignedIn) localStorage.setItem(CRAFT_KEY, JSON.stringify({ ...s, tsmSignedIn: true }));
+      return set || !!s.tsmSignedIn;
+    } catch (e) { return false; }
+  }
 
   $("form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const code = $("code").value.trim();
-    if (!file || !code) return;
-    const isLog = /\.txt$/i.test(file.name);
-    if (!isLog && !/\.lua$/i.test(file.name)) return show("bad", "Choose LootTrackerForever.lua or +Wowhead_Looter.lua from your SavedVariables folder, or a WoWCombatLog….txt from your Logs folder.");
-    if (!isLog && file.size > MAX_MB * 1024 * 1024) return show("bad", `The file is larger than ${MAX_MB} MB.`);
-    $("send").disabled = true;
-    let body = file;
-    if (isLog) {
-      // Read here, on the PC: only the mobs that died to you or your group are sent (site/upload/combatlog.js)
-      let read;
-      try {
-        show("wait", "Reading your combat log on this PC…");
-        read = await CombatLog.readFile(file, (p) => { $("msg").textContent = `Reading your combat log on this PC… ${Math.round(p * 100)}%`; });
-      } catch (err) {
-        $("send").disabled = false;
-        return show("bad", "Your browser couldn't read that file.");
-      }
-      const why = CombatLog.problem(read);
-      if (why) { $("send").disabled = false; return show("bad", why); }
-      body = new Blob([CombatLog.toLua(read)], { type: "text/plain" });
-      if (body.size > MAX_MB * 1024 * 1024) { $("send").disabled = false; return show("bad", "This combat log has too many mob deaths for one upload."); }
+    const code = $("code").value.trim(), todo = waiting();
+    if (busy || !todo.length) return;
+    busy = true;
+    for (const x of todo) { x.state = ""; x.say = "Waiting…"; }
+    for (const x of todo) {
+      x.state = "wait"; x.say = "Uploading and checking…"; draw();
+      try { await (x.kind.loot ? sendLoot(x, code) : sendCraft(x)); x.state = "ok"; }
+      catch (err) { x.state = "bad"; x.say = err instanceof TypeError ? "Couldn't reach the server, or the file changed since you chose it. Choose it again." : err.message; }
     }
-    show("wait", isLog ? "Uploading the mob deaths and checking them…" : "Uploading and checking your file…");
-    try {
-      const r = await fetch("/upload/api/upload", { method: "POST", headers: { "X-Upload-Code": code }, body });
-      const j = await r.json().catch(() => ({}));
-      if (r.ok && j.ok) {
-        store.set(code);
-        show("ok", `${j.message} (uploaded as ${j.player})`, j.summary);
-        // Done: a clear way back, and the upload button stays off until another file is chosen.
-        const home = Object.assign(document.createElement("a"), { className: "home", href: "/", textContent: "← Back to the loot" });
-        const again = Object.assign(document.createElement("a"), { className: "again", href: "/upload/", textContent: "Upload another file" });
-        const done = Object.assign(document.createElement("div"), { className: "done" });
-        done.append(home, again);
-        $("msg").append(done);
-        pick(null);
-        $("file").value = "";
-        $("msg").scrollIntoView({ behavior: "smooth", block: "center" });
-        return;
-      } else {
-        show("bad", j.error || `Upload failed (${r.status}). Try again later.`);
-      }
-    } catch (err) {
-      show("bad", "Couldn't reach the server. Check your connection and try again.");
-    }
-    ready();
+    busy = false; draw(); ages();
   });
+
+  // How old each file's data here is. The crafting files' dates are private, so only when signed in
+  function age(id, t) {
+    if (!t) return;
+    const h = (Date.now() / 1000 - t) / 3600, el = $(id);
+    el.textContent = h < 1 ? "just now" : h < 48 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)} days ago`;
+    el.title = when(t); el.className = h > 48 ? "old" : "";
+  }
+  async function ages() {
+    fetch("/loot.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => age("age-loot", Math.max(...(d.recent || []).map((x) => x.t)))).catch(() => {});
+    if (!signedIn()) return;
+    try {
+      const r = await fetch("/craft/api/tsm", { cache: "no-store" }); if (!r.ok) return;
+      const d = await r.json();
+      age("age-tsm", d.uploads?.[0]?.at); age("age-cp", d.craftprofit?.uploads?.[0]?.at); age("age-tb", d.tradebook?.[0]?.at);
+    } catch (e) { /* the dates stay empty */ }
+  }
+
+  $("file").addEventListener("change", (e) => { add([...e.target.files]).then(() => { e.target.value = ""; }); });
+  $("code").addEventListener("input", draw);
+  const drop = $("drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); add([...e.dataTransfer.files]); });
+  draw(); ages();
 </script>
 </body>
 </html>

@@ -563,3 +563,20 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   that keep the `#tab`; the loot page links to /crafting/. `/collection/data.json` and `/craft/api/` stay where they are.
   The old pages are in git (last at b7db712).
 - Service restarted by Lokiy the same day: Tradebook uploads and "where to learn" are on.
+
+## 2026-12-22: One menu, item pages with search, one upload box
+- Lokiy asked how to tie the Forever pages together and picked these three.
+- **Menu:** `site/shared/site.js` + `site.css`, the first script on every page: Loot, Crafting & collection, Upload, and the
+  item search. Item names and item links on every page come from it (`Site.link`); hovering still shows Wowhead's tooltip.
+- **Item pages:** `site/item/index.html`, `/item/#<item id>`: who drops it (mobs looted at least 10 times first), instances,
+  gathering, what it disenchants into, recent drops, recipes that make or use it with who knows them, who has it. Signed in
+  also the AH price, your sales, purchases and stock. Recipes link to `/crafting/#recipe-<spell>`.
+- **Names:** `server/item_index.py` writes `/items.json` (name and quality of every item in the public loot, collection and
+  recipe data; nothing from the private TSM data). Lookups are kept in `~/forever-data/item-names.json`.
+  Test: `server/test_item_index.py`.
+- **Upload:** /upload/ takes every file at once (LootTracker, Wowhead Looter, combat log, TSM, CraftProfit, Tradebook) and
+  tells them apart by content. Loot files need the upload code, the crafting files the admin password; the services
+  and the review are unchanged. The crafting page's own Upload tab is gone, `/crafting/#upload` goes to /upload/.
+- Loot page: the filter also finds items by name (it only knew IDs), tabs have addresses (`#items`, `#instances:Stratholme`).
+- Checked on a local copy with Lokiy's real files; the server's checker accepts the current LootTrackerForever.lua.
+- Still open: a step in `server/cron.sh` that rebuilds `/items.json` by itself (waits for Lokiy's OK).
