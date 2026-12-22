@@ -48,15 +48,24 @@ BATTLEGROUNDS = {30, 489, 529}
 # or a looted corpse with no kill event up to LOOT_MATCH seconds after the death, is the same mob
 KILL_MATCH = 10
 LOOT_MATCH = 300
-# Dungeons with two sides that are run on their own, shown as two instances (Lokiy, 2026-12-22): instance ID ->
-# {side's name: its bosses' encounter IDs}. An encounter not listed here says nothing about the side
+# Dungeons whose parts are run on their own, shown as an instance each (Lokiy, 2026-12-22): instance ID ->
+# {part's name: its bosses' encounter IDs}. An encounter not listed here says nothing about the part
 SIDES = {
     329: {"Stratholme (Live)": {472, 473, 474, 475, 476, 477, 478, 2796, 2797, 2799},
           "Stratholme (Undead)": {479, 480, 481, 482, 483, 484, 2795, 2800}},
     229: {"Lower Blackrock Spire": {267, 268, 269, 270, 271, 272, 273, 274, 275},
           "Upper Blackrock Spire": {3062, 3063, 3068, 3069, 3070}},
+    189: {"Scarlet Monastery (Graveyard)": {444, 2779}, "Scarlet Monastery (Library)": {446, 447},
+          "Scarlet Monastery (Armory)": {448}, "Scarlet Monastery (Cathedral)": {449, 450}},
 }
+DETOUR = {329, 229}  # here one boss of the other side is a detour, not a second part; a Scarlet Monastery wing can be one boss
+# Stratholme: whatever comes after Balnazzar is the undead side, except the tier 0.5 bosses summoned there (Lokiy,
+# 2026-12-22). Those haven't been in an upload yet, so their encounter IDs aren't known: by NPC, chest or name
+BALNAZZAR = 478
+TIER05_NPCS, TIER05_CHEST, TIER05_NAMES = {16101, 16102}, 181083, ("Jarien", "Sothos")
+BOSS_ADDS = 5  # kills up to this many seconds after a boss belong to its fight
 HOME = {enc: side for sides in SIDES.values() for side, encs in sides.items() for enc in encs}
+SIDES_OF = {iid: set().union(*sides.values()) for iid, sides in SIDES.items()}
 
 
 def char_info(db, guid):
@@ -135,26 +144,49 @@ def gather_kind(e):
     return skill, ("unknown",), {"kind": "unknown"}
 
 
+def split_repeats(evs):
+    """One character's records in an instance without a long break, cut into runs: a boss that dies again means a reset.
+    The new run starts after the longest pause between its two kills, so the trash before the boss goes with it; not at
+    a pause that would put a boss into the new run twice."""
+    boss = [e.get("encounter") if e["type"] == "boss" and e.get("ok") == 1 else None for e in evs]
+    runs, start, seen = [], 0, {}
+    for i, enc in enumerate(boss):
+        if enc is None:
+            continue
+        if enc in seen:
+            again = next((k for k in range(i + 1, len(evs)) if boss[k] == enc), len(evs))
+            later, best = set(boss[i:again]) - {None}, (evs[i]["t"] - evs[i - 1]["t"], i)
+            for k in range(i - 1, seen[enc], -1):
+                if boss[k] in later:
+                    break
+                best = max(best, (evs[k]["t"] - evs[k - 1]["t"], k))
+            runs.append(evs[start:best[1]])
+            start = best[1]
+            seen = {boss[k]: k for k in range(start, i) if boss[k] is not None}
+        seen[enc] = i
+    return runs + [evs[start:]]
+
+
 def count_runs(evs):
     """{instance: [[start, end, {characters}], ...]} by start. A character's run ends after an hour away, or when a boss
-    it already killed dies again (a reset and a quick run); group members' runs that overlap are one run."""
+    it already killed dies again (a reset and a quick run); group members' runs that overlap are one run. Records
+    split_sides has already put in a run ("part") stay in it."""
     spans = {}
     for e in evs:
         if not e.get("inst"):
             continue
         s = spans.setdefault((e["inst"], e["uploader"]), [])
-        boss = e.get("encounter") if e["type"] == "boss" and e.get("ok") == 1 else None
-        if s and e["t"] - s[-1][1] <= RUN_GAP and boss not in s[-1][2]:
-            s[-1][1] = e["t"]
+        if s and e["t"] - s[-1][-1]["t"] <= RUN_GAP and e.get("part") == s[-1][-1].get("part"):
+            s[-1].append(e)
         else:
-            if s and boss in s[-1][2]:  # the boss's own kill line comes the same second: it belongs to the new run
-                s[-1][1] = min(s[-1][1], e["t"] - 1)
-            s.append([e["t"], e["t"], set()])
-        if boss is not None:
-            s[-1][2].add(boss)
+            s.append([e])
     by_inst = {}
     for (inst, who), s in spans.items():
-        by_inst.setdefault(inst, []).extend((a, b, who) for a, b, _ in s)
+        mine = [r for x in s for r in ([x] if x[0].get("part") else split_repeats(x))]
+        for r, after in zip(mine, mine[1:] + [None]):
+            # the boss's own kill line comes the same second: it belongs to the new run
+            end = min(r[-1]["t"], after[0]["t"] - 1) if after else r[-1]["t"]
+            by_inst.setdefault(inst, []).append((r[0]["t"], end, who))
     out = {}
     for inst, s in by_inst.items():
         s.sort()
@@ -180,43 +212,46 @@ def run_of(runs, t):
     return best
 
 
-def side_parts(times, fights):
-    """[(from time, side)] of one run through a two-sided dungeon, by the bosses fought: [(t, encounter)]. A single boss
-    of the other side is a detour (Magistrate Barthilas on the way through the live side). A run that did both sides is
-    cut at its longest pause between the last boss of one and the first of the other. [] = no known boss."""
-    fights = [(t, enc, HOME[enc]) for t, enc in fights if enc in HOME]
+def side_parts(iid, evs):
+    """[(from time, part's name)] of one run (its records by time) through a dungeon with parts, by the bosses fought. A
+    run that did more than one is cut at the longest pause between the last boss of one and the first of the next.
+    [] = no known boss."""
+    fights = [(e["t"], e["encounter"], HOME[e["encounter"]]) for e in evs if e["type"] == "boss" and e.get("encounter") in SIDES_OF[iid]]
     if not fights:
         return []
-    count = collections.Counter(side for _, side in {(enc, side) for _, enc, side in fights})
-    main = count.most_common(1)[0][0]
-    if len(count) < 2 or min(count.values()) < 2:
-        return [(0, main)]
-    # the cut that leaves the fewest bosses on the wrong side, whichever side came first
-    _, i, first = min((sum((side == first) != (k < i) for k, (_, _, side) in enumerate(fights)), i, first)
-                      for i in range(1, len(fights)) for first in count)
-    second = next(side for side in count if side != first)
-    a, b = fights[i - 1][0], fights[i][0]
-    between = sorted({a, b, *(t for t in times if a <= t <= b)})
-    cut = max(zip(between, between[1:]), key=lambda p: p[1] - p[0], default=(a, b))[1]
-    return [(0, first), (cut, second)]
+    if iid in DETOUR:  # Magistrate Barthilas on the way through the live side doesn't make it an undead run
+        count = collections.Counter(side for _, side in {(enc, side) for _, enc, side in fights})
+        if max(count.values()) > 1:
+            fights = [f for f in fights if count[f[2]] > 1]
+    parts = [(0, fights[0][2])]
+    done = max((e["t"] for e in evs if e.get("encounter") == BALNAZZAR and e.get("ok") == 1), default=None)
+    for (a, _, side), (b, _, after) in zip(fights, fights[1:]):
+        if side != after and (done is None or b <= done):
+            between = sorted({a, b, *(e["t"] for e in evs if a <= e["t"] <= b)})
+            parts.append((max(zip(between, between[1:]), key=lambda p: p[1] - p[0], default=(a, b))[1], after))
+    if done is not None:
+        done = max([done] + [e["t"] for e in evs if e.get("npc") in TIER05_NPCS or e.get("obj") == TIER05_CHEST
+                             or (e["type"] == "boss" and any(n in str(e.get("name")) for n in TIER05_NAMES))])
+        kill = next((e["t"] for e in evs if e["type"] in ("kill", "death", "boss") and e["t"] > done + BOSS_ADDS), None)
+        if kill is not None:
+            parts.append((kill, HOME[484]))
+    return parts
 
 
 def split_sides(evs, deaths):
-    """Renames the instance of every record from a two-sided dungeon (SIDES) to the side it was on, so each side gets its
-    own runs, loot, mobs and bosses. A run without any known boss keeps the dungeon's own name."""
+    """Renames the instance of every record from a dungeon with parts (SIDES) to the part it was in, so each gets its own
+    runs, loot, mobs and bosses. A run without any known boss keeps the dungeon's own name."""
     for iid in SIDES:
         here = [e for e in evs if e.get("inst") and e.get("instId") == iid]
         for name, runs in count_runs(here).items():
-            mine = [e for e in here if e["inst"] == name]
-            of = [(e, run_of(runs, e["t"])) for e in mine + [d for d in deaths if d.get("inst") == name]]
+            mine = [e for e in here if e["inst"] == name] + [d for d in deaths if d.get("inst") == name]
+            of = [(e, run_of(runs, e["t"])) for e in sorted(mine, key=lambda e: e["t"])]
             for run in runs:
                 own = [e for e, r in of if r is run]
-                parts = side_parts([e["t"] for e in own if e["type"] != "death"],
-                                   [(e["t"], e.get("encounter")) for e in own if e["type"] == "boss"])
+                parts = side_parts(iid, own)
                 for e in own:
-                    side = [side for t, side in parts if t <= e["t"]]
-                    if side:
-                        e["inst"] = side[-1]
+                    n, side = max(((n, side) for n, (t, side) in enumerate(parts) if t <= e["t"]), default=(0, name))
+                    e["inst"], e["part"] = side, f"{iid}:{run[0]}:{n}"
 
 
 def run_list(runs, evs, deaths, mobs, items):

@@ -34,7 +34,7 @@ has its own projects, and nothing here should be copied back into them or the ot
 - Plan and open items: `docs/TODO.md`, worked top to bottom; tick items with `[x]`.
 - What changed and when: add an entry at the bottom of `docs/HISTORY.md` with every change.
 - Each folder's README says how that part is built and deployed once it exists.
-- Tests: `python addon/test/harness.py` (needs `lupa`, run on the PC), `python3 server/test_sides.py` (two-sided dungeons), `python3 server/test_flow.py` (on the server, uses a throwaway folder and port 8799) and `node server/test_combatlog.js` (the upload page's combat log reader; PC or server).
+- Tests: `python addon/test/harness.py` (needs `lupa`, run on the PC), `python3 server/test_sides.py` (runs, dungeons with parts), `python3 server/test_flow.py` (on the server, uses a throwaway folder and port 8799) and `node server/test_combatlog.js` (the upload page's combat log reader; PC or server).
 - Upload service: `server/`, data in `~/forever-data`, port 8767, service `loot-upload-forever`. Site: copy `site/` to `/var/www/forever`.
 - Every page loads `site/shared/site.js` (menu, item search, item links) first; item pages are `site/item/`. Their names: `python3 server/item_index.py [max lookups]` writes `/var/www/forever/items.json` (names, qualities, vendor sell prices); cron.sh runs it after the data changed.
 - Item qualities the uploads lack (items only other players got): `python3 server/item_quality.py` fills `~/forever-data/quality.json` from Wowhead; cron.sh runs it after each rebuild and rebuilds again when it found new items.

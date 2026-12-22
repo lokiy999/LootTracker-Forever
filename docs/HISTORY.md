@@ -609,3 +609,16 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Checked on the real data: corpses, items, coins, chests, kills and boss kills of the sides add up to the old totals;
   every other instance is unchanged. Another dungeon can be split with one more entry in `SIDES`.
 - Tests: `server/test_sides.py`.
+
+## 2026-12-22: Scarlet Monastery by wing, Stratholme after Balnazzar, resets
+- Lokiy asked for the first two. Scarlet Monastery shows as (Graveyard), (Library), (Armory) and (Cathedral). A wing can
+  have one boss, so here one boss is enough for a part of its own (`DETOUR` lists the dungeons where it isn't).
+- Stratholme: everything after Balnazzar, from the next kill on, is an undead run, except the tier 0.5 bosses Jarien and
+  Sothos: the run stays live up to them, and what comes after is undead. They aren't in any upload yet, so
+  their encounter IDs aren't known: they are recognised by NPC, chest or name.
+- `split_repeats()`: a boss that dies twice means a reset, but the new run used to start at that boss, with its trash
+  still on the old run (two Cathedral runs of 53 and 10 minutes were 22 and 29). It now starts after the longest pause
+  between the two kills. This also corrects back-to-back runs in Scholomance, Blackrock Depths, Ruins of Lordaeron,
+  Wailing Caverns, Dire Maul, Shadowfang Keep, The Drowned City and Alcaz Prison.
+- Checked on the real data: the parts' loot, coins, kills and bosses add up to the old totals.
+- Tests: `server/test_sides.py`.
