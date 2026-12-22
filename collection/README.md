@@ -1,9 +1,9 @@
 # collection/
 
-`data.json` also feeds the combined page forever.lokiy.dev/crafting/ (`site/crafting/index.html`), which takes over from this
-page once Lokiy has checked it. Its characters carry `cooldowns` (profession cooldowns running at the newest Tradebook save).
+The page moved into forever.lokiy.dev/crafting/ (`site/crafting/index.html`) on 2026-12-22; /collection/ redirects there.
+`data.json` stays at /collection/data.json. Its characters carry `cooldowns` (profession cooldowns running at the newest Tradebook save).
 
-Lokiy's WoW Forever collection page, forever.lokiy.dev/collection/ (the page is `site/collection/index.html`), read
+Lokiy's WoW Forever collection data, for forever.lokiy.dev/crafting/, read
 from the game instead of a sheet (the V+ one, collection.lokiy.dev, syncs a Google Sheet; nothing is shared with it).
 
 | | |
@@ -12,7 +12,7 @@ from the game instead of a sheet (the V+ one, collection.lokiy.dev, syncs a Goog
 | Item data | Wowhead Forever's tooltip data (`nether.wowhead.com/forever/tooltip/item/<id>`): name, quality, icon, mount/pet, binding; cached in `~/forever-collection-data/items.json`, only new IDs fetched |
 | Runs | `server/cron.sh` (every 5 minutes): when a TSM upload, an approved upload or `build.py` is newer than `data.json`, and hourly |
 | By hand | `python3 collection/build.py [uploads dir] [out file] [cache file] [approved dir]` |
-| Deploy the page | copy `site/collection/index.html` to `/var/www/forever/collection/` (dated `.bak-` copy first) |
+| Deploy the page | copy `site/crafting/index.html` to `/var/www/forever/crafting/` |
 
 ## What it shows
 

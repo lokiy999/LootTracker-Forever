@@ -557,4 +557,9 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   loaded with the new code on a second port, so the known recipes were right before that.
 - Tests: `craft/test_craft.py` (Tradebook upload, refusals, CraftProfit's list ignored), `server/test_flow.py` (first-seen
   dates across TSM and Tradebook, cooldowns). Page checked on a local copy with Lokiy's data, signed in and not.
-- Still open: Lokiy checks /crafting/, then /craft/ and /collection/ become redirects to it.
+
+## 2026-12-22: /craft/ and /collection/ replaced by /crafting/
+- Lokiy: replace the old pages. `site/craft/index.html` and `site/collection/index.html` are now redirects to /crafting/
+  that keep the `#tab`; the loot page links to /crafting/. `/collection/data.json` and `/craft/api/` stay where they are.
+  The old pages are in git (last at b7db712).
+- Still open: the service restart for Tradebook uploads and "where to learn" (Lokiy, sudo).
