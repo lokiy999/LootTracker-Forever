@@ -597,3 +597,15 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - `site.js`: `Site.sell`, `Site.signedIn`, `Site.getPrivate`, used by the item pages too.
 - Tests: `test_flow.py` (a disenchant inside a run), `test_item_index.py` (sell prices). The page's numbers for the nine
   instances with 3+ runs match a separate calculation in Python.
+
+## 2026-12-22: Stratholme and Blackrock Spire split into their two sides
+- Lokiy asked for it. They show as Stratholme (Live) / Stratholme (Undead) and Lower / Upper Blackrock Spire everywhere
+  on the loot site: runs, loot, mobs, bosses, times, worth. Typing "Stratholme" still finds both.
+- `build_site.py`, `SIDES` (instance ID -> each side's encounter IDs) and `split_sides()`: a run belongs to the side whose
+  bosses were fought. A single boss of the other side is a detour (Magistrate Barthilas on two live runs). A run that did
+  both (2 of 10 in Stratholme, 2 of 8 in Blackrock Spire) becomes two, cut at the longest pause between the last boss of
+  one side and the first of the other. Without a known boss a run keeps the dungeon's own name.
+- A boss is listed under its own side, also when a run on the other side killed it.
+- Checked on the real data: corpses, items, coins, chests, kills and boss kills of the sides add up to the old totals;
+  every other instance is unchanged. Another dungeon can be split with one more entry in `SIDES`.
+- Tests: `server/test_sides.py`.

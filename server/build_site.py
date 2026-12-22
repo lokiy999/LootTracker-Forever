@@ -48,6 +48,15 @@ BATTLEGROUNDS = {30, 489, 529}
 # or a looted corpse with no kill event up to LOOT_MATCH seconds after the death, is the same mob
 KILL_MATCH = 10
 LOOT_MATCH = 300
+# Dungeons with two sides that are run on their own, shown as two instances (Lokiy, 2026-12-22): instance ID ->
+# {side's name: its bosses' encounter IDs}. An encounter not listed here says nothing about the side
+SIDES = {
+    329: {"Stratholme (Live)": {472, 473, 474, 475, 476, 477, 478, 2796, 2797, 2799},
+          "Stratholme (Undead)": {479, 480, 481, 482, 483, 484, 2795, 2800}},
+    229: {"Lower Blackrock Spire": {267, 268, 269, 270, 271, 272, 273, 274, 275},
+          "Upper Blackrock Spire": {3062, 3063, 3068, 3069, 3070}},
+}
+HOME = {enc: side for sides in SIDES.values() for side, encs in sides.items() for enc in encs}
 
 
 def char_info(db, guid):
@@ -169,6 +178,45 @@ def run_of(runs, t):
             if r[0] <= t <= r[1]:
                 return r
     return best
+
+
+def side_parts(times, fights):
+    """[(from time, side)] of one run through a two-sided dungeon, by the bosses fought: [(t, encounter)]. A single boss
+    of the other side is a detour (Magistrate Barthilas on the way through the live side). A run that did both sides is
+    cut at its longest pause between the last boss of one and the first of the other. [] = no known boss."""
+    fights = [(t, enc, HOME[enc]) for t, enc in fights if enc in HOME]
+    if not fights:
+        return []
+    count = collections.Counter(side for _, side in {(enc, side) for _, enc, side in fights})
+    main = count.most_common(1)[0][0]
+    if len(count) < 2 or min(count.values()) < 2:
+        return [(0, main)]
+    # the cut that leaves the fewest bosses on the wrong side, whichever side came first
+    _, i, first = min((sum((side == first) != (k < i) for k, (_, _, side) in enumerate(fights)), i, first)
+                      for i in range(1, len(fights)) for first in count)
+    second = next(side for side in count if side != first)
+    a, b = fights[i - 1][0], fights[i][0]
+    between = sorted({a, b, *(t for t in times if a <= t <= b)})
+    cut = max(zip(between, between[1:]), key=lambda p: p[1] - p[0], default=(a, b))[1]
+    return [(0, first), (cut, second)]
+
+
+def split_sides(evs, deaths):
+    """Renames the instance of every record from a two-sided dungeon (SIDES) to the side it was on, so each side gets its
+    own runs, loot, mobs and bosses. A run without any known boss keeps the dungeon's own name."""
+    for iid in SIDES:
+        here = [e for e in evs if e.get("inst") and e.get("instId") == iid]
+        for name, runs in count_runs(here).items():
+            mine = [e for e in here if e["inst"] == name]
+            of = [(e, run_of(runs, e["t"])) for e in mine + [d for d in deaths if d.get("inst") == name]]
+            for run in runs:
+                own = [e for e, r in of if r is run]
+                parts = side_parts([e["t"] for e in own if e["type"] != "death"],
+                                   [(e["t"], e.get("encounter")) for e in own if e["type"] == "boss"])
+                for e in own:
+                    side = [side for t, side in parts if t <= e["t"]]
+                    if side:
+                        e["inst"] = side[-1]
 
 
 def run_list(runs, evs, deaths, mobs, items):
@@ -340,6 +388,7 @@ def build(evs, info=None):
     for d in deaths:
         if d.get("instId") in inst_name:
             d["inst"] = inst_name[d["instId"]]
+    split_sides(evs, deaths)
 
     # The same corpse can be looted twice (a reload, two group members): one kill, everything it dropped
     looted = {(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}
@@ -499,6 +548,8 @@ def build(evs, info=None):
             i["q"] = QUALITY.get(i["id"])
     run_info = run_list(runs, evs, unmatched, mobs, items)
     for b in bosses.values():
+        if HOME.get(b["encounter"]) in run_info:  # its own side, also when a run on the other side killed it
+            b["inst"] = HOME[b["encounter"]]
         if b["inst"]:
             instance(b["inst"])["bosses"].append(b)
     for ins in instances.values():
