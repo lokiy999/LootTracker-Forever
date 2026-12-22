@@ -562,4 +562,4 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Lokiy: replace the old pages. `site/craft/index.html` and `site/collection/index.html` are now redirects to /crafting/
   that keep the `#tab`; the loot page links to /crafting/. `/collection/data.json` and `/craft/api/` stay where they are.
   The old pages are in git (last at b7db712).
-- Still open: the service restart for Tradebook uploads and "where to learn" (Lokiy, sudo).
+- Service restarted by Lokiy the same day: Tradebook uploads and "where to learn" are on.
