@@ -70,6 +70,13 @@ def collection_page(data):
                 '["s@Tester - Alliance - Testrealm@internalData@bagQuantity"] = { ["i:1234"] = 1, ["i:9588"] = 1 },\n'
                 '["f@Alliance - Testrealm@internalData@crafts"] = { ["c:7928"] = { name = "Silk Bandage", profession = "First Aid",'
                 ' itemString = "i:6450", players = { Tester = true } } } }\n')
+    # Tradebook: what its first file has for a profession was known before; a recipe new in a later one gets its date
+    for stamp, saved, more in (("2026-11-24-130000", 1795525200, ""), ("2026-11-26-130000", 1795698000, ", [3277] = 0")):
+        with open(os.path.join(tsm, f"tradebook-{stamp}.lua"), "w", encoding="utf-8") as f:
+            f.write(f'''TradebookDB = {{ ["version"] = 5, ["characters"] = {{ ["Tester"] = {{ ["name"] = "Tester", ["lastSeen"] = {saved},
+                ["professions"] = {{ [129] = {{ ["name"] = "First Aid", ["rank"] = 90, ["max"] = 150, ["recipes"] = {{ [3275] = 3, [7928] = 1{more} }} }} }},
+                ["cooldowns"] = {{ ["r18560"] = {{ ["id"] = 18560, ["at"] = 1795800000 }} }} }} }},
+                ["recipes"] = {{ [3275] = {{ ["n"] = "Linen Bandage", ["o"] = 1251 }}, [3277] = {{ ["n"] = "Wool Bandage" }}, [18560] = {{ ["n"] = "Mooncloth" }} }} }}''')
     cache = os.path.join(data, "items.json")
     with open(cache, "w", encoding="utf-8") as f:
         json.dump({"1234": {"name": "Sword", "quality": 3, "icon": "sword", "kind": None, "bind": "equip"},
@@ -78,6 +85,12 @@ def collection_page(data):
                    "9588": {"name": "Ring", "quality": 4, "icon": "ring", "kind": None, "bind": "pickup"}}, f)
     d = coll.build(tsm, os.path.join(data, "collection.json"), cache, os.path.join(data, "approved"), fetch=False)
     assert [(i["id"], i["name"]) for i in d["items"]] == [(1234, "Sword")], d["items"]  # bind on pickup: not listed
+    (c,) = d["characters"]
+    (p,) = c["professions"]
+    assert (d["uploads"], p["level"], p["max"]) == (1, 90, 150), (d["uploads"], p)
+    assert [(r["spell"], r["name"], r["firstSeen"]) for r in p["recipes"]] == [
+        (3275, "Linen Bandage", None), (7928, "Silk Bandage", None), (3277, "Wool Bandage", "2026-11-26")], p["recipes"]
+    assert c["cooldowns"] == [{"spell": 18560, "name": "Mooncloth", "ready": 1795800000}], c["cooldowns"]
     a = d["addon"]
     assert a["uploads"] == 1 and a["mountsRead"] and a["petsRead"], a
     assert a["transmog"] == {"from": "Tester", "read": NOW + 50, "slots": [{"cat": 1, "name": "Head", "have": 12, "total": 300},

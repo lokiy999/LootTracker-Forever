@@ -43,7 +43,7 @@ TradeSkillMasterDB = {{
 ["c@Lokiy Volaurin - Normal@internalData@auctionSaleHints"] = {{ ["Runecloth Reagent Bag\001i:254079\0011\00133500"] = 1795400200 }},
 ["g@ @internalData@vendorItems"] = {{ ["i:14341"] = 5000, ["i:2604"] = 50 }},
 ["f@Horde - Normal@internalData@crafts"] = {{
-["c:18405"] = {{ ["mats"] = {{ ["i:14048"] = 5, ["i:249409"] = 2, ["i:8170"] = 2, ["i:14341"] = 1, ["i:249430"] = 4 }}, ["numResult"] = 1, ["name"] = "Runecloth Bag",
+["c:18405"] = {{ ["mats"] = {{ ["i:14048"] = 5, ["i:8170"] = 2, ["i:14341"] = 1 }}, ["numResult"] = 1, ["name"] = "Runecloth Bag",
   ["players"] = {{ ["Lokiy Volaurin"] = {{ ["maxRecipeQuality"] = 1 }} }} }},
 {extra_craft}
 }},
@@ -74,6 +74,21 @@ CraftProfitDB = {{
 """.encode()
 
 
+TRADEBOOK = b"""
+TradebookDB = {
+["version"] = 5,
+["characters"] = {
+["Lokiy-Volaurin"] = { ["name"] = "Lokiy", ["second"] = "Volaurin", ["class"] = "PRIEST", ["faction"] = "Horde", ["lastSeen"] = 1795500000,
+  ["professions"] = { [197] = { ["name"] = "Tailoring", ["rank"] = 300, ["max"] = 300, ["primary"] = true, ["scannedAt"] = 1795499000,
+    ["recipes"] = { [18405] = 1, [3839] = 3 } } },
+  ["cooldowns"] = { ["r18560"] = { ["at"] = 1795600000, ["id"] = 18560 } } },
+["Alt-Volaurin"] = { ["name"] = "Alt", ["second"] = "Volaurin", ["class"] = "DRUID", ["faction"] = "Horde", ["lastSeen"] = 1795500100,
+  ["professions"] = { [171] = { ["name"] = "Alchemy", ["rank"] = 1, ["max"] = 75, ["primary"] = true, ["recipes"] = { [2329] = 0 } } } } },
+["recipes"] = { [3839] = { ["n"] = "Bolt of Silk Cloth", ["o"] = 4305, ["s"] = 197 } },
+}
+"""
+
+
 def call(path, body=None, headers=None):
     req = urllib.request.Request(BASE + path, data=body, headers=headers or {}, method="POST" if body is not None else "GET")
     try:
@@ -97,15 +112,15 @@ def main():
         status, rec = call("/craft/api/recipes")
         assert status == 200, status
         bag = next(r for r in rec["recipes"] if r["item"] == 14046)
-        assert {x["item"]: x["qty"] for x in bag["reagents"]} == {14048: 5, 8170: 2, 14341: 1, 249430: 4, 249409: 2}
+        assert {x["item"]: x["qty"] for x in bag["reagents"]} == {14048: 5, 8170: 2, 14341: 1}
         assert len(rec["recipes"]) == 10 and len(rec["items"]) == 23
 
         status, cat = call("/craft/api/catalog")
         assert status == 200 and cat["fetched"], status
         profs = {r["profession"] for r in cat["recipes"]}
-        assert profs == {"Tailoring", "Enchanting", "Alchemy"} and len(cat["recipes"]) > 700, profs
+        assert profs == {"Tailoring", "Enchanting", "Alchemy", "Cooking", "First Aid", "Fishing"} and len(cat["recipes"]) > 700, profs
         rrb = next(r for r in cat["recipes"] if r["spell"] == 1257465)
-        assert dict(map(tuple, rrb["reagents"])) == {14048: 5, 8170: 2, 14341: 1, 249431: 1}, rrb
+        assert dict(map(tuple, rrb["reagents"])) == {14048: 4, 8170: 2, 14341: 1, 249431: 1}, rrb
         assert cat["items"]["14048"][0] == "Bolt of Runecloth"
 
         first = tsm_file(SALES, BUYS)
@@ -186,9 +201,8 @@ def main():
         assert c["prices"]["4338"] == [480, "min", 90, saved - 10 * 60], c["prices"]
         assert c["prices"]["7064"] == [4499, "min", 5, saved], c["prices"]
         assert "Runecloth Bag" not in json.dumps(c), "the shopping list leaked"
-        # who knows what: TSM's players and CraftProfit's learned (1sp = 2329, 2g2 = 3170), by first name
-        assert up["learned"] == {"Secretname": 2}, up
-        assert t["known"] == {"18405": ["Lokiy"], "2329": ["Secretname"], "3170": ["Secretname"]}, t["known"]
+        # who knows what: TSM's players; CraftProfit's learned list isn't used (it has recipes nobody knows)
+        assert t["known"] == {"18405": ["Lokiy"]}, t["known"]
         # an older file (another computer) doesn't undo a newer scan; a newer one updates
         status, up = call("/craft/api/tsm/craftprofit", cp_file(saved - 86400, {4338: (999, 1, 0)}, {}))
         assert status == 200 and up["updated"] == 0, up
@@ -209,6 +223,26 @@ def main():
         assert status == 403, err
         status, t = call("/craft/api/tsm")
         assert t["craftprofit"]["prices"]["4338"][0] == 470 and len(t["craftprofit"]["uploads"]) == 3, t["craftprofit"]
+        # Tradebook.lua: the recipes each character has learned; the same file again adds nothing
+        assert t["tradebook"] == [], t["tradebook"]
+        status, up = call("/craft/api/tsm/tradebook", TRADEBOOK)
+        assert status == 200 and up == {"added": 2, "characters": {"Lokiy": {"Tailoring": 2}, "Alt": {"Alchemy": 1}}}, up
+        status, up = call("/craft/api/tsm/tradebook", TRADEBOOK)
+        assert status == 200 and up["added"] == 0, up
+        status, t = call("/craft/api/tsm")
+        assert t["known"] == {"18405": ["Lokiy"], "3839": ["Lokiy"], "2329": ["Alt"]}, t["known"]
+        assert len(t["tradebook"]) == 2 and t["tradebook"][0]["characters"] == ["Alt Volaurin", "Lokiy Volaurin"], t["tradebook"]
+        for body, says in ((first, "isn't Tradebook.lua"), (TRADEBOOK.replace(b"= 5,", b"= 6,", 1), "another form"),
+                           (b'TradebookDB = { ["version"] = 5, ["characters"] = { } }', "no professions yet")):
+            status, err = call("/craft/api/tsm/tradebook", body)
+            assert status == 400 and says in err["error"], err
+        status, err = call("/craft/api/tsm/tradebook", TRADEBOOK, {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})
+        assert status == 403, err
+        # where recipes are learned, and vendor prices: the addon's, TSM's own over them
+        status, cat = call("/craft/api/catalog")
+        rrb = next(r for r in cat["recipes"] if r["spell"] == 1257465)
+        assert rrb["where"][0]["kind"] == "Vendor" and "Merchant's Favor" in rrb["where"][0]["note"], rrb
+        assert cat["vendor"]["8925"] == 500 and cat["vendor"]["14341"] == 5000, cat["vendor"]
         print("ok: recipes, merge, repeat upload, overlapping upload, recipe check, inventory and its save time, "
               "TSM recipes, vendor prices and auction posts, profession levels, saved page state, refused uploads, "
               "CraftProfit prices (market value / lowest buyout, newer wins, refused formats, no shopping list), "

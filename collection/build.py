@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Builds forever.lokiy.dev/collection/data.json from the game: the TSM files uploaded on /craft/, and the
-collection snapshot in LootTracker Forever uploads (addon 0.6.0+, docs/FORMAT.md).
+Tradebook files uploaded with them (tradebook-*.lua.gz), and the collection snapshot in LootTracker Forever uploads
+(addon 0.6.0+, docs/FORMAT.md).
 
 What it takes from each upload (read as data with server/luadata.py; nothing is run):
   characters  s@<Name> - <Faction> - <realm>@internalData@{classKey,goldLogLastUpdate,playerProfessions}
   inventory   s@...@internalData@{bag,bank,mail,auction}Quantity: item -> count
   recipes     f@<Faction> - <realm>@internalData@crafts: each recipe's `players` says which characters know it
+
+Tradebook (craft/tradebook.py) gives each character's learned recipes and profession levels from the game's own list, and
+the profession cooldowns running at its newest save. TSM only lists recipes it can price, so it has fewer.
 
 Every upload is read oldest first, so "first seen" is the first upload a recipe or item was in. What a character
 already had in its first upload (or a profession's first appearance) has no date: it was there before tracking.
@@ -28,7 +32,9 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "craft"))
 sys.path.insert(0, os.path.join(HERE, "..", "server"))
+import tradebook  # noqa: E402
 from convert_wowhead import realm_of  # noqa: E402
 from luadata import TOKEN_RE, Parser, as_list  # noqa: E402
 
@@ -112,6 +118,25 @@ def read_upload(path):
             for name in craft["players"]:
                 snap(name, realm, faction)["recipes"][rec["spell"]] = rec
     return chars
+
+
+def read_tradebook(path):
+    opener = gzip.open if path.endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8", errors="replace") as f:
+        return tradebook.read(f.read())
+
+
+def first_seen(sightings):
+    """[(time, source, profession, spells)] -> {spell: day or None}. The first time a source shows a profession it lists
+    everything learned before, so what's in there has no date; a recipe that turns up later is dated by that upload."""
+    seen, started = {}, set()
+    for t, source, prof, spells in sorted(sightings, key=lambda s: s[0]):
+        for sp in spells:
+            if sp not in seen:
+                seen[sp] = day(t) if (source, prof) in started else None
+        if spells:
+            started.add((source, prof))
+    return seen
 
 
 def load_json(path, default):
@@ -295,30 +320,49 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
     files = sorted((os.path.join(uploads, f) for f in os.listdir(uploads) if f.endswith((".lua", ".lua.gz"))),
                    key=upload_time) if os.path.isdir(uploads) else []
     history = {}  # (name, realm) -> snapshots by save time
+    books = {}  # name -> Tradebook's characters by save time
     for path in files:
         try:
+            if os.path.basename(path).startswith("tradebook-"):
+                for c in read_tradebook(path):
+                    books.setdefault(c["name"], {})[c["saved"]] = c
+                continue
             for key, s in read_upload(path).items():
                 history.setdefault(key, {})[s["saved"]] = s  # the same save in two files counts once
         except Exception as e:  # noqa: BLE001  one bad file shouldn't stop the page
             print(f"{os.path.basename(path)}: {e}", file=sys.stderr)
 
+    for name in set(books) - {n for n, _ in history}:  # a character no TSM file has: Tradebook alone
+        c = books[name][min(books[name])]
+        history[(name, "")] = {c["saved"]: {"name": name, "realm": "", "faction": c["faction"], "class": c["class"],
+                                            "saved": c["saved"], "professions": {}, "items": {}, "recipes": {}}}
     characters, items, tsm_known = [], {}, {}
     for key in sorted(history):
         snaps = [history[key][t] for t in sorted(history[key])]
         first, last = snaps[0], snaps[-1]
-        # TSM only knows a profession's recipes once its window was opened: first seen per profession
-        rec_seen, prof_first = {}, {}
+        # what each upload shows, per profession: TSM's list, then Tradebook's (the same character by name)
+        sightings, known = [], {}
         for s in snaps:
+            by_prof = {}
             for sp, r in s["recipes"].items():
-                prof_first.setdefault(r["profession"], s["saved"])
-                if sp not in rec_seen:
-                    rec_seen[sp] = None if s["saved"] == prof_first[r["profession"]] else day(s["saved"])
+                by_prof.setdefault(r["profession"], []).append(sp)
+            sightings += [(s["saved"], "TSM", prof, sps) for prof, sps in by_prof.items()]
+            known.update(s["recipes"])  # a recipe is never unlearned; keep every one seen
+        book = books.pop(key[0], {})
+        for t, c in sorted(book.items()):
+            for prof, p in c["professions"].items():
+                sightings.append((t, "Tradebook", prof, [r["spell"] for r in p["recipes"]]))
+                for r in p["recipes"]:
+                    known[r["spell"]] = {**r, "profession": prof, "name": r["name"] or (known.get(r["spell"]) or {}).get("name", "")}
+        rec_seen = first_seen(sightings)
+        newest = book[max(book)] if book else None
         profs = {}
         for name, p in last["professions"].items():
             profs[name] = {"name": name, **p, "recipes": []}
-        known = {}
-        for s in snaps:  # a recipe is never unlearned; keep every one seen
-            known.update(s["recipes"])
+        for name, p in (newest["professions"] if newest else {}).items():
+            row = profs.setdefault(name, {"name": name, "level": None, "max": None, "secondary": p["secondary"], "recipes": []})
+            if (p["level"] or 0) >= (row["level"] or 0):  # skill only goes up: the higher one is the newer one
+                row["level"], row["max"] = p["level"], p["max"]
         tsm_known.setdefault(key[0], set()).update(known)
         for sp, r in sorted(known.items(), key=lambda kv: kv[1]["name"]):
             prof = profs.setdefault(r["profession"], {"name": r["profession"], "level": None, "max": None,
@@ -335,7 +379,8 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
         for i, places in last["items"].items():
             items[i]["who"][who] = places
         characters.append({"name": who, "realm": key[1], "faction": last["faction"], "class": last["class"],
-                           "saved": last["saved"], "trackedSince": day(first["saved"]),
+                           "saved": last["saved"], "cooldowns": newest["cooldowns"] if newest else [],
+                           "cooldownsRead": newest["saved"] if newest else None, "trackedSince": day(first["saved"]),
                            "professions": sorted(profs.values(), key=lambda p: (p["secondary"], p["name"]))})
 
     snaps, addon_files = read_addon(approved)
@@ -361,7 +406,8 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
                           "kind": info.get("kind"), "held": bool(it["who"])})
     addon = addon_part(snaps, tsm_known, cache)
     addon["uploads"] = addon_files
-    data = {"updated": int(time.time()), "uploads": len(files), "pending": pending,
+    data = {"updated": int(time.time()), "uploads": sum(not os.path.basename(f).startswith(("tradebook-", "craftprofit-")) for f in files),
+            "pending": pending,
             "characters": characters, "items": collected, "addon": addon}
     write_json(out, data)
     return data

@@ -39,13 +39,13 @@ ITEMS = {
 # "both" = both (dyes, made on the alchemy alt)
 RECIPES = [
     dict(spell=18405, item=14046, kind="product", profession="Tailoring", skill="215", makes=1,
-         reagents={14048: 5, 8170: 2, 14341: 1, 249430: 4, 249409: 2},
+         reagents={14048: 5, 8170: 2, 14341: 1},
          source="Wowhead Forever; same in game (TSM)", note="14-slot bag."),
     dict(spell=1257465, item=254079, kind="product", profession="Tailoring", skill="215", makes=1,
-         reagents={14048: 5, 8170: 2, 14341: 1, 249431: 1},
+         reagents={14048: 4, 8170: 2, 14341: 1, 249431: 1},
          source="Wowhead Forever; same in game (TSM)", note="14-slot reagent bag, BoE. Pattern: 60 Merchant's Favor."),
     dict(spell=1257443, item=254035, kind="product", profession="Tailoring", skill="190", makes=1,
-         reagents={4339: 4, 8343: 2, 249430: 1, 249409: 1},
+         reagents={4339: 2, 8343: 2, 249430: 1, 249409: 1},
          source="Wowhead Forever; same in game (TSM)", note="12-slot reagent bag, BoE. Pattern: 60 Merchant's Favor."),
     dict(spell=12079, item=10051, kind="product", profession="Tailoring", skill="~200", makes=1,
          reagents={4339: 5, 8343: 2, 2604: 2},

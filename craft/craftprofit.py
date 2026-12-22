@@ -1,6 +1,6 @@
 """Reads CraftProfit.lua (WTF/Account/<account>/SavedVariables, the third-party addon CraftProfit by Vystery) as data
-with server/luadata.py; nothing is run. Taken: auction prices, and which recipes each character has learned
-(`learned`, by first name, for the page's "known by"). Not taken: the shopping list, settings, anything else.
+with server/luadata.py; nothing is run. Taken: auction prices. Not taken: the shopping list, settings, and `learned`,
+which also lists recipes the character doesn't know (compared with the game's own list on 2026-12-22).
 
 CraftProfit writes its database in a packed form at logout (Core.lua PackDB / UnpackDB, CraftProfit 0.5.12):
   CraftProfitDB = { packed = 2, packedAt = <unix time>, realms = { ["Normal-Horde"] = {
@@ -77,28 +77,8 @@ def plain_field(value):
     return out
 
 
-def read_learned(value):
-    """learned = { [character] = "spell,spell,..." (base 36) } -> {character: [spell, ...]}. A form this reader doesn't
-    know gives nothing (prices still count): only a list of known recipes is lost."""
-    out = {}
-    if not isinstance(value, dict):
-        return out
-    for name, spells in value.items():
-        if not isinstance(name, str):
-            continue
-        if isinstance(spells, str):
-            ids = [int(s, 36) for s in spells.split(",") if re.fullmatch(r"[0-9a-z]+", s)]
-        elif isinstance(spells, dict):  # unpacked: { [spell] = true }
-            ids = [s for s, v in spells.items() if isinstance(s, int) and v]
-        else:
-            continue
-        out[name] = [s for s in ids if 0 < s < 10 ** 8]
-    return out
-
-
 def read(text):
-    """-> {"market", "lastScan", "savedAt", "prices": {id: {"price", "kind" (mv|min), "qty", "time"}}, "other": [...],
-    "learned": {character: [spell, ...]}}"""
+    """-> {"market", "lastScan", "savedAt", "prices": {id: {"price", "kind" (mv|min), "qty", "time"}}, "other": [...]}"""
     try:
         top = Parser(text).parse_file()
     except (ValueError, IndexError) as e:
@@ -145,5 +125,4 @@ def read(text):
     # One Auction House per upload: the one scanned last (factions don't share one)
     market = max(markets, key=lambda k: (markets[k]["lastScan"], len(markets[k]["prices"])))
     return {"market": market, "lastScan": markets[market]["lastScan"], "savedAt": base,
-            "prices": markets[market]["prices"], "other": sorted(k for k in markets if k != market),
-            "learned": read_learned(db.get("learned"))}
+            "prices": markets[market]["prices"], "other": sorted(k for k in markets if k != market)}

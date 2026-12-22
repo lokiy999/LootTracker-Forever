@@ -3,15 +3,16 @@
 
 Only listens on localhost; Caddy forwards /craft/api/* to it:
   GET  /craft/api/recipes        public. Items and recipes (filled from recipes.py on every start).
-  GET  /craft/api/catalog        public. Every Tailoring, Enchanting and Alchemy recipe (from catalog.json) with
-                                 Wowhead's average AH prices and the vendor prices TSM knows.
+  GET  /craft/api/catalog        public. Every recipe of the crafting professions, Cooking, First Aid and Fishing (from
+                                 catalog.json) with Wowhead's average AH prices and the known vendor prices.
   GET  /craft/api/tsm            behind the /admin password (Caddy basic_auth on /craft/api/tsm*).
   POST /craft/api/tsm/upload     same password. Body = TradeSkillMaster.lua; its ledger rows are merged in.
   POST /craft/api/tsm/craftprofit  same password. Body = CraftProfit.lua; its auction prices (market value, else
-                                 lowest buyout, each with its scan time) replace older ones (craftprofit.py), and its
-                                 characters' learned recipes (first name + spell) go to "known". Nothing else is kept
-                                 from it; GET /craft/api/tsm returns the prices under "craftprofit" and who knows
-                                 which recipe (TSM and CraftProfit together) under "known": {spell: [names]}.
+                                 lowest buyout, each with its scan time) replace older ones (craftprofit.py). Nothing
+                                 else is kept from it; GET /craft/api/tsm returns them under "craftprofit".
+  POST /craft/api/tsm/tradebook  same password. Body = Tradebook.lua; the recipes each character has learned
+                                 (tradebook.py) go to "known". GET /craft/api/tsm returns who knows which recipe (TSM
+                                 and Tradebook together) under "known": {spell: [first names]}.
   GET  /craft/api/tsm/state      same password. The page's saved prices, price history and batches.
   POST /craft/api/tsm/state      same password. Body = {"data": {...}, "base": <version it was based on>}; refused
                                  with 409 (and the current state) when another computer saved in between.
@@ -21,7 +22,7 @@ A row (all its fields) is stored once with the most times it was in any one file
 overlapping file again adds nothing, and two real identical sales in one file still count twice.
 
 Recipes: recipes.py is the source for the calculator's crafts, catalog.json (built by import_wowhead.py) for the full
-recipe database; their tables are refilled whenever a file changes (no restart).
+recipe database, import_tradebook.py); their tables are refilled whenever a file changes (no restart).
 Uploads are kept gzipped in DATA/uploads/ (never deleted), so the database can be rebuilt from them.
 Database: DATA/craft.db (SQLite). Upload POSTs are refused when the browser says another website started them.
 """
@@ -42,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import craftprofit  # noqa: E402
 import recipes  # noqa: E402
+import tradebook  # noqa: E402
 import tsm  # noqa: E402
 
 DATA = os.environ.get("FOREVER_CRAFT_DATA", "/home/lokiy/forever-craft-data")
@@ -73,7 +75,7 @@ CREATE TABLE IF NOT EXISTS catalog_items (id INTEGER PRIMARY KEY, name TEXT NOT 
   wowhead_avg INTEGER, vendor_sell INTEGER);
 CREATE TABLE IF NOT EXISTS catalog (spell INTEGER PRIMARY KEY, name TEXT NOT NULL, profession TEXT NOT NULL,
   item INTEGER, makes INTEGER NOT NULL, learn INTEGER, yellow INTEGER, green INTEGER, grey INTEGER,
-  source TEXT NOT NULL, trainer INTEGER, cooldown TEXT, sort INTEGER);
+  source TEXT NOT NULL, trainer INTEGER, cooldown TEXT, sort INTEGER, place TEXT);
 CREATE TABLE IF NOT EXISTS catalog_reagents (spell INTEGER NOT NULL, item INTEGER NOT NULL, qty INTEGER NOT NULL,
   PRIMARY KEY (spell, item));
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -88,6 +90,8 @@ CREATE TABLE IF NOT EXISTS cp_uploads (id INTEGER PRIMARY KEY, at INTEGER NOT NU
   updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS known (spell INTEGER NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL,
   PRIMARY KEY (spell, name, source));
+CREATE TABLE IF NOT EXISTS tb_uploads (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, size INTEGER NOT NULL,
+  file TEXT NOT NULL, characters TEXT NOT NULL);
 """
 
 
@@ -133,13 +137,16 @@ def seed_catalog(con):
         con.executemany("INSERT INTO catalog_items VALUES (?,?,?,?,?)",
                         [(int(i), *v) for i, v in cat["items"].items()])
         for n, r in enumerate(cat["recipes"]):
-            con.execute("INSERT INTO catalog VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            con.execute("INSERT INTO catalog VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (r["spell"], r["name"], r["profession"], r["item"], r["makes"], r["learn"], r.get("yellow"),
                          r.get("green"), r["grey"],
-                         json.dumps(r["source"]), r["trainer"], r.get("cooldown"), n))
+                         json.dumps(r["source"]), r["trainer"], r.get("cooldown"), n,
+                         json.dumps(r.get("where") or [], ensure_ascii=False)))
             con.executemany("INSERT INTO catalog_reagents VALUES (?,?,?)",
                             [(r["spell"], int(i), q) for i, q in r["reagents"].items()])
-        con.execute("INSERT OR REPLACE INTO meta VALUES ('catalog_fetched', ?)", (cat["fetched"],))
+        con.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)",
+                        [("catalog_fetched", cat["fetched"]), ("catalog_game", cat.get("game")),
+                         ("catalog_vendor", json.dumps(cat.get("vendor") or {}))])
 
 
 def catalog_data(con):
@@ -151,13 +158,17 @@ def catalog_data(con):
         r = dict(r)
         del r["sort"]
         r["source"] = json.loads(r["source"])
+        r["where"] = json.loads(r.pop("place"))
         r["reagents"] = reagents.get(r["spell"], [])
         out.append(r)
-    fetched = con.execute("SELECT value FROM meta WHERE key='catalog_fetched'").fetchone()
-    return {"fetched": fetched[0] if fetched else None,
+    meta = {r["key"]: r["value"] for r in con.execute("SELECT key, value FROM meta")}
+    # what vendors charge (seen in game by Tradebook's players), then what TSM saw Lokiy's own vendors charge
+    vendor = {int(i): p for i, p in json.loads(meta.get("catalog_vendor") or "{}").items()}
+    vendor.update((r["item"], r["price"]) for r in con.execute("SELECT item, price FROM vendor"))
+    return {"fetched": meta.get("catalog_fetched"), "game": meta.get("catalog_game"),
             "items": {r["id"]: [r["name"], r["quality"], r["wowhead_avg"], r["vendor_sell"]]
                       for r in con.execute("SELECT * FROM catalog_items")},
-            "vendor": {r["item"]: r["price"] for r in con.execute("SELECT item, price FROM vendor")},
+            "vendor": vendor,
             "recipes": out}
 
 
@@ -268,20 +279,22 @@ def merge(con, data, upload_id):
 
 
 def short_name(name):
-    """ "Lokiy Volaurin" (TSM) and "Lokiy-Unknown" (CraftProfit) -> "Lokiy" """
+    """ "Lokiy Volaurin" (TSM, Tradebook) -> "Lokiy" """
     return re.split(r"[ -]", name.strip(), maxsplit=1)[0]
 
 
-def merge_learned(con, learned):
-    """CraftProfit's learned recipes per character: {name: [spell, ...]}"""
-    con.executemany("INSERT OR IGNORE INTO known VALUES (?,?,'CraftProfit')",
-                    [(s, short_name(n)) for n, spells in learned.items() for s in spells])
+def merge_tradebook(con, chars):
+    """The recipes each character has learned (levels and cooldowns: collection/build.py reads the kept file)"""
+    for c in chars:
+        con.executemany("INSERT OR IGNORE INTO known VALUES (?,?,'Tradebook')",
+                        [(r["spell"], short_name(c["name"])) for p in c["professions"].values() for r in p["recipes"]])
 
 
 def known_data(con):
-    """{spell: [first names]} from TSM and CraftProfit together"""
+    """{spell: [first names]} from TSM and Tradebook together. Not CraftProfit: its `learned` list also has recipes
+    the character doesn't know (found 2026-12-22: 178 of Lokiy's 558)"""
     out = {}
-    for r in con.execute("SELECT DISTINCT spell, name FROM known ORDER BY name"):
+    for r in con.execute("SELECT DISTINCT spell, name FROM known WHERE source IN ('TSM', 'Tradebook') ORDER BY name"):
         out.setdefault(r["spell"], []).append(r["name"])
     return out
 
@@ -302,7 +315,14 @@ def tsm_data(con):
     vendor = {r["item"]: r["price"] for r in con.execute("SELECT * FROM vendor")}
     postings = [dict(r) for r in con.execute("SELECT name, item, qty, price, time FROM postings ORDER BY time DESC")]
     return {"ledger": ledger, "uploads": uploads, "characters": chars, "inventory": inventory, "crafts": crafts,
-            "vendor": vendor, "postings": postings, "craftprofit": craftprofit_data(con), "known": known_data(con)}
+            "vendor": vendor, "postings": postings, "craftprofit": craftprofit_data(con), "known": known_data(con),
+            "tradebook": tradebook_data(con)}
+
+
+def tradebook_data(con):
+    """The Tradebook uploads, newest first: [{id, at, size, characters}]"""
+    return [{**dict(u), "characters": json.loads(u["characters"])}
+            for u in con.execute("SELECT id, at, size, characters FROM tb_uploads ORDER BY id DESC")]
 
 
 def merge_craftprofit(con, data):
@@ -408,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
     def upload_body(self):
         """The uploaded file's bytes, or None after sending the refusal."""
         if not self.own_page():
-            self.send(403, {"error": "Uploads only work from forever.lokiy.dev/craft/."})
+            self.send(403, {"error": "Uploads only work from forever.lokiy.dev."})
             return None
         try:
             size = int(self.headers.get("Content-Length") or -1)
@@ -439,7 +459,6 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 with con:
                     updated = merge_craftprofit(con, data)
-                    merge_learned(con, data["learned"])
                     con.execute("INSERT INTO cp_uploads (at, size, file, market, last_scan, saved_at, items, updated) "
                                 "VALUES (?,?,?,?,?,?,?,?)", (at, len(raw), name, data["market"], data["lastScan"],
                                                              data["savedAt"], len(data["prices"]), updated))
@@ -448,13 +467,41 @@ class Handler(BaseHTTPRequestHandler):
         kinds = Counter(p["kind"] for p in data["prices"].values())
         self.send(200, {"market": data["market"], "lastScan": data["lastScan"], "items": len(data["prices"]),
                         "marketValue": kinds["mv"], "lowestBuyout": kinds["min"], "updated": updated,
-                        "other": data["other"], "learned": {short_name(n): len(s) for n, s in data["learned"].items()}})
+                        "other": data["other"]})
+
+    def upload_tradebook(self):
+        raw = self.upload_body()
+        if raw is None:
+            return
+        try:
+            chars = tradebook.read(raw.decode("utf-8", errors="replace"))
+        except tradebook.NotTradebook as e:
+            return self.send(400, {"error": str(e)})
+        with lock:
+            at = int(time.time())
+            name = f"tradebook-{time.strftime('%Y-%m-%d-%H%M%S', time.gmtime(at))}.lua.gz"
+            with gzip.open(os.path.join(DATA, "uploads", name), "wb") as f:
+                f.write(raw)
+            con = connect()
+            try:
+                with con:
+                    before = con.execute("SELECT COUNT(*) FROM (SELECT DISTINCT spell, name FROM known)").fetchone()[0]
+                    merge_tradebook(con, chars)
+                    after = con.execute("SELECT COUNT(*) FROM (SELECT DISTINCT spell, name FROM known)").fetchone()[0]
+                    con.execute("INSERT INTO tb_uploads (at, size, file, characters) VALUES (?,?,?,?)",
+                                (at, len(raw), name, json.dumps(sorted(c["name"] for c in chars), ensure_ascii=False)))
+            finally:
+                con.close()
+        self.send(200, {"added": after - before, "characters": {
+            short_name(c["name"]): {n: len(p["recipes"]) for n, p in c["professions"].items() if p["recipes"]} for c in chars}})
 
     def do_POST(self):
         if self.path == "/craft/api/tsm/state":
             return self.save_state()
         if self.path == "/craft/api/tsm/craftprofit":
             return self.upload_craftprofit()
+        if self.path == "/craft/api/tsm/tradebook":
+            return self.upload_tradebook()
         if self.path != "/craft/api/tsm/upload":
             return self.send(404, {"error": "Not found."})
         raw = self.upload_body()
@@ -524,21 +571,17 @@ Handler.save_state = _save_state
 
 
 def reread_uploads(con):
-    """Uploads from before a table existed (1: crafts/inventory, 2: postings, 3: profession levels): read the kept
+    """Uploads from before a table existed (1: crafts/inventory, 2: postings, 3: profession levels,
+    4: who knows which recipe): read the kept
     files again, oldest first. Merging a file twice adds no ledger rows, so this only fills what's missing."""
     version = con.execute("PRAGMA user_version").fetchone()[0]
-    if version >= 4:
+    if version >= 5:
         return
-    if version >= 3:  # 4: who knows which recipe (TSM's players, CraftProfit's learned)
-        for u in con.execute("SELECT file FROM cp_uploads ORDER BY id").fetchall():
-            try:
-                with gzip.open(os.path.join(DATA, "uploads", u["file"]), "rb") as f:
-                    learned = craftprofit.read(f.read().decode("utf-8", errors="replace"))["learned"]
-            except (OSError, craftprofit.NotCraftProfit) as e:
-                sys.stderr.write(f"upload {u['file']} not read again: {e}\n")
-                continue
-            with con:
-                merge_learned(con, learned)
+    with con:  # 5: CraftProfit's learned list had recipes nobody knows; only TSM and Tradebook count
+        con.execute("DELETE FROM known WHERE source='CraftProfit'")
+    if version == 4:
+        con.execute("PRAGMA user_version = 5")
+        return
     if version < 1:
         with con:  # before this, "updated" was the upload time, not the save time: let the files set it again
             con.execute("UPDATE characters SET updated=NULL")
@@ -551,7 +594,7 @@ def reread_uploads(con):
             continue
         with con:
             merge(con, data, u["id"])
-    con.execute("PRAGMA user_version = 4")
+    con.execute("PRAGMA user_version = 5")
 
 
 def main():

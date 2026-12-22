@@ -13,6 +13,8 @@ To refresh only some professions, add --merge: the other professions' recipes (a
 catalog.json, the given lists replace their professions' recipes and update their items.
   python3 craft/import_wowhead.py --merge alchemy.json
 
+Then run import_tradebook.py: this list knows only these three professions, and drops the others and "where".
+
 Spells without reagents (the profession itself, Disenchant) are left out. Amounts are Wowhead's; the service still
 reports any recipe where the game (a TSM upload) says something else.
 """
@@ -58,6 +60,17 @@ def load(path):
     if text.startswith("x="):  # saved through a form post
         text = text[2:]
     return json.loads(text)
+
+
+def write_catalog(out, target):
+    """One recipe / item per line, so a refresh shows up as a readable diff"""
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
+        head = {k: v for k, v in out.items() if k not in ("items", "recipes")}
+        f.write(json.dumps(head)[:-1] + ',\n"items": {\n')
+        f.write(",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in out["items"].items()))
+        f.write('\n},\n"recipes": [\n')
+        f.write(",\n".join(json.dumps(r) for r in out["recipes"]))
+        f.write("\n]}\n")
 
 
 def main(paths):
@@ -119,13 +132,7 @@ def main(paths):
         "items": {str(i): items[i] for i in sorted(used) if i in items},
         "recipes": sorted(recipes.values(), key=lambda r: (r["profession"], r["learn"], r["name"], r["spell"])),
     }
-    with open(target, "w", encoding="utf-8", newline="\n") as f:
-        # one recipe / item per line, so a refresh shows up as a readable diff
-        f.write('{"fetched": %s, "source": %s,\n"items": {\n' % (json.dumps(out["fetched"]), json.dumps(out["source"])))
-        f.write(",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in out["items"].items()))
-        f.write('\n},\n"recipes": [\n')
-        f.write(",\n".join(json.dumps(r) for r in out["recipes"]))
-        f.write("\n]}\n")
+    write_catalog(out, target)
     by = {}
     for r in out["recipes"]:
         by[r["profession"]] = by.get(r["profession"], 0) + 1
