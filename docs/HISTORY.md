@@ -533,3 +533,28 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 
 ## 2026-12-19: Item qualities looked up by cron
 - Lokiy: yes, automatically. `server/cron.sh`: after each rebuild, `item_quality.py` looks up new item IDs without a quality (at most 200 a run, its result line in build.log) and, if it looked any up, rebuilds once more. Tested both ways on the server (nothing new; one item removed from the cache: looked up again and rebuilt).
+
+## 2026-12-22: Known recipes from Tradebook; crafting and collection on one page (/crafting/)
+- Lokiy asked to combine the crafting site with the collection site and to use the addon Tradebook for all known recipes.
+- **Wrong since 2026-12-13, fixed:** CraftProfit's `learned` list, used for "known by", has recipes the character doesn't
+  know (178 for Lokiy, 1 for Udolamin, checked against Tradebook; Enchant Weapon - Crusader among them). It showed names on All
+  recipes and counted them on What to craft and Skill-up. `known` now comes from TSM and Tradebook only: 407 recipes
+  (Lokiy 389, Udolamin 24). Database backup from before: `~/forever-backups/craft.db.bak-2026-12-22`.
+- **Recipe amounts:** Blizzard lowered the reagents of 119 of the recipes here (101 Tailoring, 18 Enchanting) between
+  26 Nov and 13 Dec (seen in the TSM uploads; Wowhead shows the new ones). `catalog.json` and the calculator
+  (`recipes.py`) had the old ones: Runecloth Bag no longer needs dyes, Runecloth Reagent Bag 4 bolts instead of 5,
+  Mageweave Reagent Bag 2 instead of 4. Batches bought before 1 Dec still count with the old amounts (new page only).
+- `craft/tradebook.py` + `POST /craft/api/tsm/tradebook`: reads Tradebook.lua. `collection/build.py` reads the same
+  uploads: exact recipes, levels (Udolamin's Alchemy 225, TSM said 150) and cooldowns in `data.json`.
+- `craft/import_tradebook.py`: the game's recipe list from Tradebook into `catalog.json`: 165 recipes added (Cooking, First
+  Aid, Fishing, a few others), 17 Season of Discovery ones removed, where to learn each, 41 vendor prices. 983 recipes.
+- New page `site/crafting/index.html`, at **/crafting/** until Lokiy has checked it: Overview (levels, cooldowns, recently
+  collected), Recipes (known and missing in one list, by profession and character, with cost and profit), What to craft,
+  Skill-up (also Cooking and First Aid), Collection, Sales and prices (sign-in: one upload box for the three files,
+  calculator, prices, batches, TSM data). Same saved prices and batches as /craft/ (same browser key and server state).
+  The old pages' `#` names work on it (`#missing`, `#calc`, ...). /craft/ and /collection/ are unchanged.
+- The `server.py` part (Tradebook uploads, "where to learn") needs a service restart. Lokiy's first Tradebook file was
+  loaded with the new code on a second port, so the known recipes were right before that.
+- Tests: `craft/test_craft.py` (Tradebook upload, refusals, CraftProfit's list ignored), `server/test_flow.py` (first-seen
+  dates across TSM and Tradebook, cooldowns). Page checked on a local copy with Lokiy's data, signed in and not.
+- Still open: Lokiy checks /crafting/, then /craft/ and /collection/ become redirects to it.

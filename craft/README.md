@@ -1,7 +1,8 @@
 # craft/
 
-The crafting calculator's service: the recipe database, Lokiy's TSM data and CraftProfit's auction prices, for forever.lokiy.dev/craft/
-(the page is `site/craft/index.html`).
+The crafting calculator's service: the recipe database, Lokiy's TSM data, known recipes (Tradebook)
+and CraftProfit's auction prices, for forever.lokiy.dev/crafting/ (`site/crafting/index.html`) and the older page
+forever.lokiy.dev/craft/ (`site/craft/index.html`).
 
 | | |
 |---|---|
@@ -21,15 +22,19 @@ so editing it needs no restart. Wowhead Forever is leading unless Lokiy says oth
 
 ## Recipe database (all recipes)
 
-`catalog.json` holds every Tailoring, Enchanting and Alchemy recipe in WoW Forever (835, from Wowhead Forever;
-alchemy refreshed 2026-12-13, the others 2026-11-25): spell,
-product and how many a craft makes, reagents and amounts, skill to learn and when it turns grey, where it's learned,
-plus each item's name, quality and Wowhead's average AH price. The service copies it into the `catalog*` tables
-whenever the file changes (no restart) and serves it at `GET /craft/api/catalog` (public) with the vendor prices TSM
-knows. The page's "All recipes" tab shows it with cost, price and profit. To refresh it, follow the steps at the top
-of `import_wowhead.py` (Wowhead refuses scripts, so the lists are saved from a browser); `--merge` refreshes only
-the professions given. TSM uploads are checked
-against it too: a recipe where the game says something else is reported in the upload answer.
+`catalog.json` holds every Tailoring, Enchanting, Alchemy, Cooking, First Aid and Fishing recipe in WoW Forever (983):
+spell, product and how many a craft makes, reagents, skill to learn and when it turns grey, where it's learned
+(`source`: Wowhead's kinds; `where`: names, zones, chances), plus each item's name, quality and Wowhead's average AH
+price, and `vendor`: reagents vendors sell without a limit. The service copies it into the `catalog*` tables whenever
+the file changes (no restart) and serves it at `GET /craft/api/catalog` (public), TSM's own vendor prices over the
+file's. TSM uploads are checked against it: a recipe where the game says something else is reported in the answer.
+
+To refresh it (after a patch, or when an upload reports differences), in this order:
+1. Only for new recipes or Wowhead's average prices: the steps at the top of `import_wowhead.py` (Wowhead refuses
+   scripts, so the lists are saved from a browser). It knows three professions and drops the rest.
+2. `import_tradebook.py`, on the PC with the game, after opening every profession's window with the addon Tradebook:
+   the game's own reagents and amounts, the other professions, skill levels and where to learn. It leaves out Season
+   of Discovery's recipes (Tradebook marks them), which aren't in Forever. Then check `recipes.py` (the calculator).
 
 ## Saved page state
 
@@ -55,9 +60,8 @@ takes **only prices** from the Auction House scanned last (`realms["Normal-Horde
 (cheapest 20% of listings), unless that is more than a day older than its lowest buyout (CraftProfit refreshes market
 values only in its depth scan), else the lowest buyout; each with its scan time. A price replaces the stored one only
 when it is at least as new (`cp_prices`); uploads are listed in `cp_uploads` and kept gzipped in `uploads/`.
-Its `learned` list (each character's recipes) goes to the `known` table by first name, together with TSM's
-`players` per recipe; `GET /craft/api/tsm` returns them as `known` = {spell: [names]}, shown on the page as who
-knows a recipe. The shopping list and settings in the file are never stored or sent to the page.
+Its `learned` list isn't used: it also has recipes the character doesn't know (178 of Lokiy's 558 on 2026-12-22,
+against Tradebook's list). The shopping list and settings in the file are never stored or sent to the page.
 `GET /craft/api/tsm` returns the prices under `craftprofit`. The page puts them after vendor and your own prices and
 before TSM and Wowhead, labelled "AH <age>", and an upload sets a calculator price when it is newer (price history).
 
@@ -65,5 +69,15 @@ CraftProfit writes the file packed (base 36, `packed = 2`, see `craftprofit.py`)
 that: a newer `packed` version or more than 2% entries in an unknown form refuse the upload with a message, and
 nothing is stored. Then update `craftprofit.py` from CraftProfit's `Core.lua` (`PackDB` / `UnpackDB`).
 
-A code change to `server.py`, `tsm.py` or `craftprofit.py` needs a restart: `sudo systemctl restart forever-craft`,
+## Tradebook uploads (known recipes)
+
+`POST /craft/api/tsm/tradebook` with `Tradebook.lua` from the same SavedVariables folder: the save file of the
+third-party addon Tradebook (tradebook.cc, MIT). `tradebook.py` takes each character's professions, levels, learned
+recipes and running cooldowns, nothing else. Tradebook saves a recipe under a character only when the game says it is
+learned, so it is the leading source; it updates when the profession's window is opened. The spells go to the `known`
+table by first name, together with TSM's `players`; `GET /craft/api/tsm` returns them as `known` = {spell: [names]}.
+The file is kept gzipped in `uploads/tradebook-*`, where `collection/build.py` reads levels, recipes and cooldowns for
+the public `data.json`. A save file of another version than 5 is refused until the reader is updated.
+
+A code change to `server.py`, `tsm.py`, `craftprofit.py` or `tradebook.py` needs a restart: `sudo systemctl restart forever-craft`,
 or without sudo kill the service's main PID (it runs as lokiy with `Restart=always`, so systemd starts it again).

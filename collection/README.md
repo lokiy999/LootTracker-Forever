@@ -1,5 +1,8 @@
 # collection/
 
+`data.json` also feeds the combined page forever.lokiy.dev/crafting/ (`site/crafting/index.html`), which takes over from this
+page once Lokiy has checked it. Its characters carry `cooldowns` (profession cooldowns running at the newest Tradebook save).
+
 Lokiy's WoW Forever collection page, forever.lokiy.dev/collection/ (the page is `site/collection/index.html`), read
 from the game instead of a sheet (the V+ one, collection.lokiy.dev, syncs a Google Sheet; nothing is shared with it).
 
@@ -13,7 +16,8 @@ from the game instead of a sheet (the V+ one, collection.lokiy.dev, syncs a Goog
 
 ## What it shows
 
-- **Recipes**: every recipe TSM's `crafts` list says a character knows (`players`), per profession, with the
+- **Recipes**: every recipe Tradebook (`tradebook-*` uploads, `craft/tradebook.py`; the game's own list) or TSM's
+  `crafts` list (`players`; only what TSM can price) says a character knows, per profession, with the
   character's profession levels (`playerProfessions`). TSM only learns a profession's recipes when its window is opened.
 - **Blues & Epics**: bind-on-equip quality 3+ items (binding from Wowhead's tooltip; Lokiy, 2026-11-24) in bags, bank, mail and the auction house (TSM's `*Quantity` lists). Items no
   longer held stay listed (hidden unless "Include no longer held" is ticked). Worn blues and epics come from the addon.
