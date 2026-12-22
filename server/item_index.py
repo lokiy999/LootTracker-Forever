@@ -7,8 +7,8 @@ Writes <web root>/items.json: {"updated": time, "items": {"id": [name, quality]}
 gathering, crafting, loot chat lines), collection/data.json and craft/catalog.json: all three are public already, so the
 index holds nothing from the private TSM data. Names come from the catalog and the collection's Wowhead cache where
 they have them; the rest is looked up once at Wowhead Forever and kept in <data dir>/item-names.json ({"id": [name,
-quality]}, null = Wowhead doesn't know it). Run it after new uploads:
-an item it hasn't named yet still shows (Wowhead's script fills the name in) but the search doesn't find it.
+quality]}, null = Wowhead doesn't know it). Run by server/cron.sh
+after the data changed; an item not named yet still shows (Wowhead's script fills the name in) but isn't searchable.
 """
 import json
 import os

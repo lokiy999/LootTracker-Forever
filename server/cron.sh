@@ -53,3 +53,11 @@ if [ -d "$CRAFT/uploads" ] && { [ ! -e "$COLL" ] || [ -n "$(find "$CRAFT/uploads
 	[ -n "$(find "$COLL" -mmin +60)" ]; }; then
 	python3 /home/lokiy/forever/collection/build.py >>"$LOG" 2>&1 || echo "$(date -u '+%F %T') collection build failed" >>"$LOG"
 fi
+
+# Item names for the search box and the item pages (/items.json): after the loot, the collection or the recipes changed.
+# New items are looked up at Wowhead, at most 100 a run; until all are named (or Wowhead answered no) it goes on each hour
+INDEX=/var/www/forever/items.json
+if [ ! -e "$INDEX" ] || [ -n "$(find /var/www/forever/loot.json "$COLL" /home/lokiy/forever/craft/catalog.json /home/lokiy/forever/server/item_index.py -newer "$INDEX" -print -quit 2>/dev/null)" ]; then
+	N=$(python3 /home/lokiy/forever/server/item_index.py 100 2>>"$LOG") || N="item index failed"
+	echo "$(date -u '+%F %T') $N" >>"$LOG"
+fi

@@ -579,4 +579,5 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   and the review are unchanged. The crafting page's own Upload tab is gone, `/crafting/#upload` goes to /upload/.
 - Loot page: the filter also finds items by name (it only knew IDs), tabs have addresses (`#items`, `#instances:Stratholme`).
 - Checked on a local copy with Lokiy's real files; the server's checker accepts the current LootTrackerForever.lua.
-- Still open: a step in `server/cron.sh` that rebuilds `/items.json` by itself (waits for Lokiy's OK).
+- `server/cron.sh` rebuilds `/items.json` by itself (Lokiy's OK, same day): when the loot, collection or recipe data is
+  newer than it, at most 100 Wowhead lookups a run. Each run writes an "item index" line to `~/forever-data/build.log`.
