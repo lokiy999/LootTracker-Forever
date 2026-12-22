@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Names and qualities of every item the Forever pages show, for the search box and the item pages.
+"""Names, qualities and vendor sell prices of every item the Forever pages show, for the search box and the item pages.
 
     python3 item_index.py [max lookups] [web root] [data dir] [collection cache dir]
 
-Writes <web root>/items.json: {"updated": time, "items": {"id": [name, quality]}}. The IDs come from loot.json (drops,
+Writes <web root>/items.json: {"updated": time, "items": {"id": [name, quality, sell]}}, sell = what a vendor pays
+for one in copper (0 = can't be sold; left out while not looked up yet). The IDs come from loot.json (drops,
 gathering, crafting, loot chat lines), collection/data.json and craft/catalog.json: all three are public already, so the
 index holds nothing from the private TSM data. Names come from the catalog and the collection's Wowhead cache where
-they have them; the rest is looked up once at Wowhead Forever and kept in <data dir>/item-names.json ({"id": [name,
-quality]}, null = Wowhead doesn't know it). Run by server/cron.sh
+they have them; the sell price and the other names are looked up once at Wowhead Forever and kept in
+<data dir>/item-names.json ({"id": [name, quality, sell]}, null = Wowhead doesn't know it). Run by server/cron.sh
 after the data changed; an item not named yet still shows (Wowhead's script fills the name in) but isn't searchable.
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -67,8 +69,15 @@ def loot_items(d):
     return out
 
 
+def sell_price(tooltip):
+    """Copper a vendor pays for one, from Wowhead's tooltip; 0 when it has no sell price"""
+    m = re.search(r"Sell Price:(.*?)</div>", tooltip or "", re.S)
+    coins = dict(re.findall(r'class="money(gold|silver|copper)">([\d,]+)<', m.group(1))) if m else {}
+    return sum(int(coins.get(k, "0").replace(",", "")) * v for k, v in (("gold", 10000), ("silver", 100), ("copper", 1)))
+
+
 def lookup(iid):
-    """[name, quality] from Wowhead, None when it doesn't know the item"""
+    """[name, quality, sell] from Wowhead, None when it doesn't know the item"""
     req = urllib.request.Request(URL.format(iid), headers={"User-Agent": "forever-loot-site/1"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -77,7 +86,7 @@ def lookup(iid):
         if e.code == 404:
             return None
         raise
-    return [d["name"], d.get("quality")] if d.get("name") else None
+    return [d["name"], d.get("quality"), sell_price(d.get("tooltip"))] if d.get("name") else None
 
 
 def build(limit, web, data, coll_dir, fetch=lookup, pause=PAUSE):
@@ -96,7 +105,9 @@ def build(limit, web, data, coll_dir, fetch=lookup, pause=PAUSE):
         if a and a[0]:
             return [a[0], a[1]]
         return [b["name"], b.get("quality")] if b.get("name") else None
-    todo = [i for i in sorted(ids) if not known(i) and str(i) not in cache]
+    def done(i):  # looked up with its sell price, or Wowhead said it doesn't know it
+        return str(i) in cache and (cache[str(i)] is None or len(cache[str(i)]) > 2)
+    todo = sorted((i for i in ids if not done(i)), key=lambda i: (bool(known(i) or cache.get(str(i))), i))  # nameless ones first
     asked = failed = 0
     for i in todo[:limit]:
         asked += 1
@@ -116,7 +127,7 @@ def build(limit, web, data, coll_dir, fetch=lookup, pause=PAUSE):
     for i in sorted(ids):
         k = known(i) or cache.get(str(i))
         if k:
-            out[str(i)] = [k[0], k[1] if k[1] is not None else loot.get(i)]
+            out[str(i)] = [k[0], k[1] if k[1] is not None else loot.get(i), *(cache.get(str(i)) or [])[2:3]]
     write(os.path.join(web, "items.json"), {"updated": int(time.time()), "items": out})
     return f"item index: {len(out)} of {len(ids)} items named, looked up {asked}, {len(todo) - asked} left"
 

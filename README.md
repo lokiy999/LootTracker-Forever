@@ -36,7 +36,7 @@ has its own projects, and nothing here should be copied back into them or the ot
 - Each folder's README says how that part is built and deployed once it exists.
 - Tests: `python addon/test/harness.py` (needs `lupa`, run on the PC), `python3 server/test_flow.py` (on the server, uses a throwaway folder and port 8799) and `node server/test_combatlog.js` (the upload page's combat log reader; PC or server).
 - Upload service: `server/`, data in `~/forever-data`, port 8767, service `loot-upload-forever`. Site: copy `site/` to `/var/www/forever`.
-- Every page loads `site/shared/site.js` (menu, item search, item links) first; item pages are `site/item/`. Their names: `python3 server/item_index.py [max lookups]` writes `/var/www/forever/items.json`; cron.sh runs it after the data changed.
+- Every page loads `site/shared/site.js` (menu, item search, item links) first; item pages are `site/item/`. Their names: `python3 server/item_index.py [max lookups]` writes `/var/www/forever/items.json` (names, qualities, vendor sell prices); cron.sh runs it after the data changed.
 - Item qualities the uploads lack (items only other players got): `python3 server/item_quality.py` fills `~/forever-data/quality.json` from Wowhead; cron.sh runs it after each rebuild and rebuilds again when it found new items.
 
 What the game allows: `docs/FINDINGS.md`. Save format: `docs/FORMAT.md`. Wowhead Looter uploads: `docs/WOWHEAD.md`.

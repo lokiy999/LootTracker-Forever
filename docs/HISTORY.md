@@ -581,3 +581,19 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Checked on a local copy with Lokiy's real files; the server's checker accepts the current LootTrackerForever.lua.
 - `server/cron.sh` rebuilds `/items.json` by itself (Lokiy's OK, same day): when the loot, collection or recipe data is
   newer than it, at most 100 Wowhead lookups a run. Each run writes an "item index" line to `~/forever-data/build.log`.
+
+## 2026-12-22: What a dungeon run is worth
+- Lokiy picked this from the list of next improvements. On the loot page's Instances tab, signed in only (the prices are
+  private; loaded from `/craft/api/tsm`): a table of every instance with its typical run, value per hour and best run,
+  a "worth" on each run with its coins, Auction House and vendor parts and top items, and a sort by worth per hour.
+- A run's value = its coins + what the uploader's characters received (loot chat lines; the corpse loot where there are
+  none). An item counts at the better of the Auction House (CraftProfit's price, else the latest TSM sale, at most 30 days
+  old, minus the 5% cut) and the vendor's price. Typical = the median over runs of 10+ minutes and 10+ kills, so one
+  lucky drop (a 400g staff in Scholomance) doesn't set it; per hour = that value over the median time.
+- `build_site.py`: each run has "de", the uploader's disenchants during it (116 so far). Their shards are in the loot
+  lines too, so the item that went in is left out; shards of an item from outside the run don't count.
+- `item_index.py`: `/items.json` also has each item's vendor sell price, from Wowhead's tooltip (all 3,665 items looked up
+  once). The item pages show it.
+- `site.js`: `Site.sell`, `Site.signedIn`, `Site.getPrivate`, used by the item pages too.
+- Tests: `test_flow.py` (a disenchant inside a run), `test_item_index.py` (sell prices). The page's numbers for the nine
+  instances with 3+ runs match a separate calculation in Python.

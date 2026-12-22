@@ -10,6 +10,19 @@ const Site = (() => {
     .then((d) => { items = d.items || {}; }).catch(() => {});
   const name = (id) => items[id]?.[0] ?? null;
   const quality = (id) => items[id]?.[1] ?? null;
+  const sell = (id) => items[id]?.[2] ?? null;  // copper a vendor pays for one; null = not known yet
+  // The private data (prices, sales, stock), behind the admin password. The crafting page's saved state remembers that this
+  // browser has signed in; without it only call getPrivate() on a click: the browser may ask for the password
+  const CRAFT_KEY = "forever-craft-v1";
+  const saved = () => { try { return JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}"); } catch { return {}; } };
+  const signedIn = () => !!saved().tsmSignedIn;
+  async function getPrivate() {
+    const r = await fetch("/craft/api/tsm", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 401 ? "Not signed in." : `The server answered ${r.status}.`);
+    const d = await r.json();
+    try { if (!signedIn()) localStorage.setItem(CRAFT_KEY, JSON.stringify({ ...saved(), tsmSignedIn: true })); } catch { /* not remembered */ }
+    return d;
+  }
   // Hovering still shows Wowhead's tooltip: data-wowhead says which item, whatever the link's address is.
   // text: another text than the name; "" = the icon alone
   function link(id, { q, name: given, text, cls = "" } = {}) {
@@ -56,5 +69,5 @@ const Site = (() => {
   });
   input.addEventListener("blur", () => setTimeout(close, 150));
   box.addEventListener("mousedown", (e) => { const li = e.target.closest("[data-i]"); e.preventDefault(); if (li) open(found[+li.dataset.i]); });
-  return { ready, name, quality, link, search, esc };
+  return { ready, name, quality, sell, link, search, esc, signedIn, getPrivate };
 })();

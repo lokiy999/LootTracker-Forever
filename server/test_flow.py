@@ -316,6 +316,8 @@ def main():
             # who got what, from the loot chat: someone else's drop and the uploader's own
             f'{{ id = "Player-1-Crafter:65", t = {NOW + 55}, type = "got", item = 14149, count = 1, who = "Osqq Forever", {rfc} }},',
             f'{{ id = "Player-1-Crafter:66", t = {NOW + 56}, type = "got", item = 14148, count = 1, who = "Crafter", {rfc} }},',
+            # the drop disenchanted during the run: the run says so, so its value isn't counted twice
+            f'{{ id = "Player-1-Crafter:67", t = {NOW + 58}, type = "loot", src = "other", how = "gather", skill = 13262, ["from"] = 14148, {rfc}, items = {{ {{ id = 14343, count = 2, q = 3 }} }} }},',
             f'{{ id = "Player-1-Crafter:52", t = {NOW + 50 + 7200}, type = "loot", src = "mob", npc = 11520, g = "R2", {rfc}, items = {{ {{ id = 14148, count = 1, q = 3 }} }} }},',
             f'{{ id = "Player-1-Crafter:53", t = {NOW + 70}, zone = "Durotar", type = "loot", src = "object", obj = 1617, how = "gather", skill = 2366, items = {{ {{ id = 765, count = 2, q = 1 }} }} }},',
             f'{{ id = "Player-1-Crafter:54", t = {NOW + 71}, zone = "Durotar", type = "loot", src = "other", how = "gather", skill = 13262, ["from"] = 2582, items = {{ {{ id = 10940, count = 1, q = 1 }} }} }},',
@@ -369,6 +371,7 @@ def main():
         assert [i["id"] for i in runs[2]["items"]] == [14148, 2589], runs[2]["items"]
         assert [(m["id"], m["kills"], m["name"]) for m in runs[2]["mobs"]] == [(11520, 2, "Ragefire Trogg"), (11518, 1, "Jergosh")], runs[2]["mobs"]
         assert [(g["id"], g["who"], g["q"]) for g in runs[2]["got"]] == [(14149, "Osqq Forever", None), (14148, "Crafter", 3)], runs[2]["got"]
+        assert [r["de"] for r in runs] == [[], [], [{"id": 14148, "got": [{"id": 14343, "count": 2}]}]], runs
         # the Overview's drop feed: the uploader's own line gets its mob from the loot window; an item of unknown
         # quality (no quality.json here) stays out
         feed = [(g["id"], g["who"], g.get("npcName"), g["place"]) for g in d["recent"] if g["place"] == "Ragefire Chasm"]
@@ -389,13 +392,13 @@ def main():
         herb = g[("Herbalism", '{"id": 1617, "kind": "object"}')]
         assert herb["times"] == 1 and herb["items"] == [{"id": 765, "q": 1, "times": 1, "count": 2}], herb
         de = g[("Disenchanting", '{"kind": "items"}')]  # one row; the items that went in are its list
-        assert de["times"] == 2 and {i["id"] for i in de["items"]} == {10940, 10938}, de
-        assert de["from"] == [{"id": 2582, "times": 1, "got": [{"id": 10940, "q": 1, "count": 1}]},
+        assert de["times"] == 3 and {i["id"] for i in de["items"]} == {10940, 10938, 14343}, de
+        assert sorted((f for f in de["from"] if f["id"] != 14148), key=lambda f: -f["id"]) == [{"id": 2582, "times": 1, "got": [{"id": 10940, "q": 1, "count": 1}]},
                               {"id": 0, "times": 1, "got": [{"id": 10938, "q": 2, "count": 1}]}], de["from"]
         assert d["crafting"] == [{"id": 1251, "times": 2, "count": 3, "spell": 3275, "by": ["Crafter-Testrealm"]}], d["crafting"]
         c = next(p for p in d["players"] if p["name"] == "Crafter-Testrealm")
-        assert (c["class"], c["faction"], c["gathers"], c["crafts"]) == ("PRIEST", "Horde", 3, 2), c
-        assert c["made"] == [{"id": 1251, "count": 3, "q": None}] and {i["id"] for i in c["gathered"]} == {765, 10940, 10938}, c
+        assert (c["class"], c["faction"], c["gathers"], c["crafts"]) == ("PRIEST", "Horde", 4, 2), c
+        assert c["made"] == [{"id": 1251, "count": 3, "q": None}] and {i["id"] for i in c["gathered"]} == {765, 10940, 10938, 14343}, c
         assert 14148 in {i["id"] for i in c["loot"]} and 765 not in {i["id"] for i in c["loot"]}, c["loot"]
         assert d["totals"]["crafted"] == 3, d["totals"]
         boar = next(m for m in d["mobs"] if m["id"] == 3098)

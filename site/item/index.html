@@ -62,7 +62,6 @@
 <script>
 "use strict";
 const WOWHEAD = "https://www.wowhead.com/forever", esc = Site.esc, view = document.getElementById("view");
-const CRAFT_KEY = "forever-craft-v1";  // the crafting page's saved state: its tsmSignedIn says this browser has signed in
 const ROWS = 15;  // rows of a list before "Show all"
 const L = { data: null }, D = { data: null }, C = { data: null }, T = { data: null, loading: false, error: null };
 const failed = [], openLists = new Set();
@@ -180,7 +179,7 @@ function render() {
   h.textContent = title; h.className = id ? `q${Site.quality(id) ?? 1}` : "";
   if (!id) { document.getElementById("sub").textContent = "Type a name in the search box at the top."; view.innerHTML = '<div class="card empty">Every item seen in loot or used in a recipe has a page: who drops it, what it makes, and who has it.</div>'; return; }
   const vendor = C.data?.vendor?.[id], avg = C.data?.items?.[id]?.[2];
-  document.getElementById("sub").innerHTML = [`<a href="${WOWHEAD}/item=${id}" data-wh-rename-link="false">Wowhead</a>`, vendor ? `vendors sell it for ${fmt(vendor)}` : "",
+  document.getElementById("sub").innerHTML = [`<a href="${WOWHEAD}/item=${id}" data-wh-rename-link="false">Wowhead</a>`, vendor ? `vendors sell it for ${fmt(vendor)}` : "", Site.sell(id) ? `vendors pay ${fmt(Site.sell(id))}` : "",
     avg ? `Wowhead's average AH price ${fmt(avg)}` : ""].filter(Boolean).join(" · ");
   if (!L.data && !C.data && !D.data && failed.length < 3) return;  // nothing in yet
   const open = drops() + recipes() + holders();
@@ -192,10 +191,7 @@ function render() {
 async function signIn() {
   T.loading = true; T.error = null; render();
   try {
-    const r = await fetch("/craft/api/tsm", { cache: "no-store" });
-    if (!r.ok) throw new Error(r.status === 401 ? "Not signed in." : `The server answered ${r.status}.`);
-    T.data = await r.json();
-    try { const s = JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}"); if (!s.tsmSignedIn) localStorage.setItem(CRAFT_KEY, JSON.stringify({ ...s, tsmSignedIn: true })); } catch { /* not remembered */ }
+    T.data = await Site.getPrivate();
   } catch (e) { T.error = e.message || "Couldn't reach the server."; }
   T.loading = false; render();
 }
@@ -211,8 +207,7 @@ pick(); render();
 const get = (url, into, what) => fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then((d) => { into.data = d; }).catch(() => { failed.push(what); });
 Promise.all([Site.ready, get("/loot.json", L, "the loot data"), get("/craft/api/catalog", C, "the recipes"), get("/collection/data.json", D, "the characters")]).then(render);
-let signed = false; try { signed = !!JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}").tsmSignedIn; } catch { /* no storage */ }
-if (signed) signIn();  // otherwise only the button does: no password box for visitors
+if (Site.signedIn()) signIn();  // otherwise only the button does: no password box for visitors
 </script>
 </body>
 </html>

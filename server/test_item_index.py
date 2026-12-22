@@ -31,19 +31,21 @@ def main():
                 return None  # Wowhead doesn't know it
             if i == 4:
                 raise OSError("no answer")
-            return [f"Item {i}", None if i == 2 else 1]
+            return [f"Item {i}", None if i == 2 else 1, i * 10]
 
         def read():
             with open(os.path.join(web, "items.json"), encoding="utf-8") as f:
                 return json.load(f)["items"]
         item_index.build(3, web, data, coll, fetch, 0)
         assert asked == [1, 2, 3], asked
-        assert read() == {"1": ["Item 1", 1], "2": ["Item 2", 3], "10": ["Bolt", 1], "20": ["Lei", 4]}, read()  # 2: the upload's quality
+        assert read() == {"1": ["Item 1", 1, 10], "2": ["Item 2", 3, 20], "10": ["Bolt", 1], "20": ["Lei", 4]}, read()  # 2: the upload's quality
         item_index.build(100, web, data, coll, fetch, 0)
-        assert asked[3:] == [4, 5, 6, 7, 8, 21], asked  # known, unknown to Wowhead and catalog items aren't asked again
-        assert set(read()) == {"1", "2", "5", "6", "7", "8", "10", "20", "21"}, read()
+        assert asked[3:] == [4, 5, 6, 7, 8, 21, 10, 20], asked  # items with a name already come last, only for their price
+        assert set(read()) == {"1", "2", "5", "6", "7", "8", "10", "20", "21"} and read()["10"] == ["Bolt", 1, 100], read()
         item_index.build(100, web, data, coll, fetch, 0)
-        assert asked[9:] == [4], asked  # only the one that failed
+        assert asked[11:] == [4], asked  # only the one that failed
+    tip = '<div class="whtt-sellprice">Sell Price: <span class="moneygold">1</span> <span class="moneysilver">94</span> <span class="moneycopper">7</span></div><span class="moneycopper">9</span>'
+    assert item_index.sell_price(tip) == 19407 and item_index.sell_price("<b>Quest Item</b>") == 0
     print("ok: item index")
 
 

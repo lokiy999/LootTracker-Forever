@@ -175,12 +175,14 @@ def run_list(runs, evs, deaths, mobs, items):
     """Each run's own numbers for the Instances tab: its time, characters, bosses, kills, gold and loot. Kills are its
     looted corpses plus its combat log deaths the addon had no record of, as for the whole instance. "got" is who
     received what, from the loot chat lines ("Osqq receives loot: [item]"): everyone in the group, not only the
-    uploader, so a raid shows who got each drop. Two uploaders in one group see the same line: counted once."""
+    uploader, so a raid shows who got each drop. Two uploaders in one group see the same line: counted once.
+    "de": the uploader's disenchants during the run (id = the item that went in, 0 = not recorded). What they gave is in
+    "got" too, so the page can leave out the item that is gone when it adds up what the run was worth."""
     out = {}
     for inst, rs in runs.items():
         for r in rs:
             out[id(r)] = {"start": r[0], "secs": r[1] - r[0], "chars": sorted(r[2]), "bosses": [], "wipes": 0,
-                          "corpses": 0, "kills": 0, "copper": 0, "items": {}, "mobs": {}, "got": []}
+                          "corpses": 0, "kills": 0, "copper": 0, "items": {}, "mobs": {}, "got": [], "de": []}
     counted, lines = set(), {}
 
     def mob_kill(run, npc, name):
@@ -206,6 +208,8 @@ def run_list(runs, evs, deaths, mobs, items):
             lines.setdefault(key, []).append(e["t"])
             run["got"].append({"id": e["item"], "q": items[e["item"]]["q"] if e["item"] in items else QUALITY.get(e["item"]),
                                "count": e.get("count") or 1, "who": e["who"], "t": e["t"]})
+        if e["type"] == "loot" and e.get("how") and e.get("skill") == DISENCHANT:
+            run["de"].append({"id": e.get("from") or 0, "got": [{"id": i["id"], "count": i.get("count", 1)} for i in as_list(e.get("items"))]})
         if e["type"] != "loot" or e.get("how"):
             continue
         run["copper"] += e.get("copper", 0)
