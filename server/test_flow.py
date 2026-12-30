@@ -58,6 +58,10 @@ COLLECTION = f'''["collection"] = {{ ["Player-1-Tester"] = {{ t = {NOW + 50},
 }} }},'''
 
 
+# The account's looks (0.8.0): sources 10, 11 and 46 collected; the game lists looks 5 and 6 for heads
+LOOKS = f'''["looks"] = {{ t = {NOW + 50}, n = 3, owned = {{ "a 1 z" }}, build = "71619", list = {{ {{ cat = 1, ids = {{ "5 1" }} }} }} }},'''
+
+
 def collection_page(data):
     """Blues and epics are bind on equip only. collection/build.py reads the snapshot from the uploader's newest approved
     upload that has one (the Wowhead files approved after it have none); TSM's Silk Bandage, learned since, isn't missing."""
@@ -217,6 +221,12 @@ def main():
             "unknown collection part": save(extra=COLLECTION.replace("t = ", "evil = 1, t = ")),
             "bad recipe": save(extra=COLLECTION.replace("known = { 3275 }", 'known = { "x" }')),
             "bad transmog count": save(extra=COLLECTION.replace("have = 12", "have = -1")),
+            "bad look ID": save(extra=LOOKS.replace("a 1 z", "a 0 z")),
+            "look ID that isn't one": save(extra=LOOKS.replace("a 1 z", "a -1 z")),
+            "wrong number of looks": save(extra=LOOKS.replace("n = 3", "n = 4")),
+            "bad look in the game's list": save(extra=LOOKS.replace("5 1", "zzzzzz")),
+            "bad look category": save(extra=LOOKS.replace("cat = 1", "cat = 99")),
+            "unknown looks part": save(extra=LOOKS.replace("n = 3", "n = 3, evil = 1")),
             "combat log from Classic Era": combatlog([(448, "0A", NOW, "Hogger", None, None)], build="1.15.7"),
             "combat log death with the wrong NPC": combatlog([(448, "0A", NOW, "Hogger", None, None)]).replace(b'["npc"] = 448', b'["npc"] = 449'),
             "combat log with loot": combatlog([(448, "0A", NOW, "Hogger", None, None)]).replace(b'"death"', b'"loot"'),
@@ -239,8 +249,8 @@ def main():
 
         # The same events again (not cleared) plus one new corpse: the new upload's old events count once.
         # This one has the addon's collection snapshot (0.6.0).
-        s, r = call("POST", "/upload/api/upload", save(start=1, extra=COLLECTION), code)
-        assert s == 200 and r["summary"]["collection"] == 1, r
+        s, r = call("POST", "/upload/api/upload", save(start=1, extra=COLLECTION + LOOKS), code)
+        assert s == 200 and r["summary"]["collection"] == 1 and r["summary"]["looks"] == 3, r
         uid2 = call("GET", "/admin/api/list")[1]["queue"][0]["id"]
         assert call("GET", f"/admin/api/preview?id={uid2}")[1]["known"] == 13
         assert call("POST", "/admin/api/approve", {"id": uid2})[0] == 200

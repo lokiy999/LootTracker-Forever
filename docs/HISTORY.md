@@ -703,3 +703,13 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - It's the last step with a time limit on both scripts, so a failure or a slow answer can't hold up the site build, the item
   names or the backups. Tried in a throwaway folder: new data, items left to look up, nothing to do, a failed build and the next try.
 - After the fixes above, all 5,306 mob / item counts and all 250 disenchanted items are the same as in `loot.json`.
+
+## 2026-12-30: Addon 0.8.0, the account's transmog looks
+- Lokiy asked for a page with the looks they have and miss. A chat line run on two characters showed how: both read the
+  same 1,625 collected looks, and the game's own list has 4,196 looks for a Priest and 4,463 for a Paladin.
+- `addon/LootTrackerForever/` 0.8.0: new `looks` table, once per account (FORMAT.md, "Looks"). The per-character
+  `transmog` counts stay; those only count what the character's class can use.
+- `server/looks.py` reads and writes the ID lists; `server/validate.py` accepts `looks` (optional, so older files still
+  pass) and refuses impossible IDs. Live before the addon is given out.
+- Tests: harness `looks` (steps, combat, one look learned, a failed or empty scan, two classes, a new game version),
+  six refusals in `test_flow.py`.

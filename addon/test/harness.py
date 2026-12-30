@@ -404,6 +404,68 @@ def collection():
     assert set(db.collection.keys()) == {"Player-1-ABC", "Player-1-ALT"} and db.collection["Player-1-ABC"].recipes
 
 
+def looks():
+    """0.8.0: the account's looks, scanned in steps out of combat; the game's list added up over characters."""
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "server"))
+    from looks import pack, unpack
+    lua = runtime()
+    lua.execute('''SECRET = {}; issecretvalue = function(v) return v == SECRET end
+      fighting, have, fails = false, {[1] = true, [36] = true, [77343] = true, [318482] = true}, false
+      InCombatLockdown = function() return fighting end
+      waits = {}
+      C_Timer.After = function(s, f) waits[#waits + 1] = s; timers[#timers + 1] = f end
+      for i = 1000, 3000, 7 do have[i] = true end
+      class = 1  -- the game's list leaves out what the class can't use: 902 for the first, 901 for the second
+      TransmogUtil = {GetTransmogLocation = function(slot) assert(slot == "HEADSLOT"); return {slot = slot} end}
+      C_TransmogCollection = {
+        PlayerHasTransmogItemModifiedAppearance = function(id) if fails then error("no") end
+          if id == 5 then return SECRET end; return have[id] == true end,
+        GetCategoryAppearances = function(c, spot) assert(spot.slot)
+          if c == 1 then return {{visualID = 900 + class, isCollected = false}, {visualID = 77, isHideVisual = true}, {visualID = SECRET}} end
+          if c == 27 then return {{visualID = 5}} end end}
+      function drain(n) for i = 1, n or 1000 do if #timers == 0 then return i end; run_timers() end end''')
+    load(lua, "../LootTrackerForever/LootTrackerForever.lua")
+    run = lua.execute
+    run('fire("ADDON_LOADED", "LootTrackerForever"); fire("PLAYER_LOGIN"); drain(20)')
+    db = lua.eval("LootTrackerForeverDB")
+    assert db.looks is None  # a scan that isn't finished saves nothing
+    run("fighting = true; asked = 0; local f = InCombatLockdown; drain(30)")
+    assert db.looks is None and lua.eval("#timers") == 1  # waits for the fight to end
+    run("fighting = false; drain()")
+    assert db.errors is None, db.lastError
+    want = sorted([1, 36, 77343, 318482] + list(range(1000, 3001, 7)))
+    owned = lambda: unpack(db.looks.owned.values())  # noqa: E731
+    rows = lambda: [(r.cat, unpack(r.ids.values())) for r in db.looks.list.values()]  # noqa: E731
+    assert owned() == want and db.looks.n == len(want) and db.looks.t == lua.eval("time_now")
+    lines = list(db.looks.owned.values())
+    assert len(lines) > 1 and max(map(len, lines)) <= 190 and lines == pack(want), lines
+    assert db.looks.build == "1" and rows() == [(1, [901]), (27, [5])], rows()
+    # one learned and one lost: saved at once, before any new scan
+    run('fire("TRANSMOG_COLLECTION_SOURCE_ADDED", 500); fire("TRANSMOG_COLLECTION_SOURCE_REMOVED", 36); have[500] = true; have[36] = nil')
+    assert lua.eval("#timers") == 1
+    run("run_timers()")
+    assert 500 in owned() and 36 not in owned() and db.looks.n == len(want)
+    # many changes at once: one new scan, five minutes after the last
+    run('waits = {}; have[600] = true; for i = 1, 5 do fire("TRANSMOG_COLLECTION_UPDATED") end')
+    assert lua.eval("#timers") == 2 and sorted(lua.eval("waits").values()) == [5, 300], list(lua.eval("waits").values())
+    run("drain()")
+    assert 600 in owned()
+    # learned while a scan runs, after its ID was passed: kept
+    run('fire("TRANSMOG_COLLECTION_UPDATED"); drain(3); fire("TRANSMOG_COLLECTION_SOURCE_ADDED", 700); drain()')
+    assert 700 in owned()
+    # a collection that isn't loaded yet, or a failed scan, never wipes what was saved
+    n = db.looks.n
+    run('local keep = have; have = {}; fire("TRANSMOG_COLLECTION_UPDATED"); drain(); have = keep')
+    assert db.looks.n == n and db.errors is None
+    run('fails = true; fire("TRANSMOG_COLLECTION_UPDATED"); drain(); fails = false')
+    assert db.looks.n == n and db.errors == 1
+    # another class adds its looks; a new game version starts the list again
+    run('class = 2; fire("PLAYER_LOGIN"); drain()')
+    assert rows() == [(1, [901, 902]), (27, [5])], rows()
+    run('GetBuildInfo = function() return "1.60.2", "2", "Jan 2027", 16002 end; fire("PLAYER_LOGIN"); drain()')
+    assert db.looks.build == "2" and rows() == [(1, [902]), (27, [5])], rows()
+
+
 def collection_old_api():
     """The old companion and trade skill calls, and events the game doesn't know: still read, nothing raises."""
     lua = runtime()
@@ -498,10 +560,11 @@ if __name__ == "__main__":
     characters()
     secrets()
     collection()
+    looks()
     collection_old_api()
     combat_log()
     looted_kills()
     probe()
-    print("ok: tracker, gathering, disenchanted item, characters, secret values, collection, collection on the old API, combat log, "
+    print("ok: tracker, gathering, disenchanted item, characters, secret values, collection, looks, collection on the old API, combat log, "
           "looted kills, probe")
     sys.exit(0)

@@ -76,6 +76,31 @@ A part the game has no call for is left out (not an empty list), and so is `unkn
 read. Each profession keeps its last scan until its window is opened again; another player's linked recipe list is
 ignored. Events Forever doesn't have are skipped. A name that is a secret value is left out.
 
+## Looks (0.8.0)
+
+`looks` is the account's transmog collection, for forever.lokiy.dev/transmog/. Once per file, not per character: every
+character reads the same collected looks (checked in game 2026-12-30: 1,625 on a Priest and a Paladin).
+
+```lua
+looks = {
+  t = 1798650000, n = 1625,          -- last time `owned` was written; how many IDs it has
+  owned = { "a 1 z ...", "..." },    -- collected look sources (the game's ItemModifiedAppearance IDs: one per item)
+  build = "71619",                   -- the game build `list` was read from
+  list = { { cat = 1, ids = { "5 1 ..." } } },  -- the game's own list: look IDs (ItemAppearance) per category
+}
+```
+
+- **ID lists** are text, about 12 KB for everything: the IDs sorted, each written as the step from the one before, in
+  base 36, cut into strings of at most 190 characters. `"a 1 z"` = 10, 11, 46. The next string goes on counting from
+  the last one. `server/looks.py` reads them.
+- **owned**: `C_TransmogCollection.PlayerHasTransmogItemModifiedAppearance` for every ID up to 400,000, 4,000 at a time,
+  never in combat. 10 s after login, and after TRANSMOG_COLLECTION_UPDATED at most every 5 minutes. A look learned or
+  lost in between is saved within seconds (TRANSMOG_COLLECTION_SOURCE_ADDED / _REMOVED). A scan that isn't finished, or
+  finds nothing, saves nothing.
+- **list**: `GetCategoryAppearances` leaves out what the character's class can't use (4,196 looks on the Priest, 4,463 on
+  the Paladin), so the lists of all characters are added up. A new game build starts it again.
+- Categories are those of the snapshot's `transmog`: 1 Head to 27 Crossbows (Enum.TransmogCollectionType).
+
 ## How the site counts a kill
 
 - Every looted corpse without `how`, once per `npc` + `g`, even if two players looted it or a reload lost the session's memory.

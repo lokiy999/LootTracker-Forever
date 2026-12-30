@@ -4,7 +4,7 @@
 -- DRAFT: replayed against real LootProbe data, but this addon itself hasn't run in game yet (TODO 4.7).
 
 local ADDON = "LootTrackerForever"
-local VERSION = "0.7.3"
+local VERSION = "0.8.0"
 
 local issecret = issecretvalue or function() return false end
 
@@ -545,6 +545,163 @@ local function snapLater(what, delay)
 	if C_Timer and C_Timer.After then C_Timer.After(delay, run) else run() end
 end
 
+-- 0.8.0: the looks (transmog appearances) the account has collected, for forever.lokiy.dev/transmog/. db.looks, once per
+-- account: every character reads the same ones (checked in game 2026-12-30: 1,625 on a Priest and a Paladin). Read in
+-- small steps, never in combat, and only stored when a scan is complete. How the IDs are written: docs/FORMAT.md.
+local LOOK_MAX = 400000   -- look source IDs run to about 318,500 in 1.60.1
+local LOOK_STEP = 4000    -- IDs asked per step
+local LOOK_TICK = 0.05    -- seconds between steps
+local LOOK_WAIT = 10      -- after login
+local LOOK_AGAIN = 300    -- at least this long between two scans
+local LOOK_CHUNK = 190    -- characters per string: the server refuses any text over 200
+local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+local looksOwned          -- source ID -> true, once a scan is complete
+local looksChanged = {}   -- learned (true) or lost (false) while a scan runs, which may have passed them already
+local looksBusy, looksWaiting, looksSaving, looksDone = false, false, false, -LOOK_AGAIN
+
+local function base36(n)
+	local out = ""
+	repeat
+		local d = n % 36
+		out = DIGITS:sub(d + 1, d + 1) .. out
+		n = (n - d) / 36
+	until n == 0
+	return out
+end
+
+-- { [id] = true } -> strings of the sorted IDs, each written as the step from the one before, in base 36; and how many
+local function packIds(set)
+	local ids, out, line, last = {}, {}, nil, 0
+	for id in pairs(set) do ids[#ids + 1] = id end
+	table.sort(ids)
+	for _, id in ipairs(ids) do
+		local s = base36(id - last)
+		last = id
+		if line and #line + 1 + #s <= LOOK_CHUNK then
+			line = line .. " " .. s
+		else
+			out[#out + 1] = line
+			line = s
+		end
+	end
+	out[#out + 1] = line
+	return out, #ids
+end
+
+local function unpackIds(lines, set)
+	local id = 0
+	for _, line in ipairs(lines or {}) do
+		for s in line:gmatch("%w+") do
+			id = id + tonumber(s, 36)
+			set[id] = true
+		end
+	end
+	return set
+end
+
+local function saveOwned()
+	db.looks = db.looks or {}
+	db.looks.t = GetServerTime()
+	db.looks.owned, db.looks.n = packIds(looksOwned)
+end
+
+-- The game's own list of looks, collected or not. It leaves out what the character's class can't use, so the lists of
+-- all characters are added up, until the game is updated.
+local function saveList(lists)
+	local _, build = GetBuildInfo()
+	build = tostring(build)
+	local old = {}
+	if db.looks.build == build then
+		for _, row in ipairs(db.looks.list or {}) do old[row.cat] = row.ids end
+	end
+	local rows = {}
+	for cat = 1, TRANSMOG_CATEGORIES do
+		local set = unpackIds(old[cat], lists[cat] or {})
+		if next(set) then rows[#rows + 1] = { cat = cat, ids = (packIds(set)) } end
+	end
+	if #rows > 0 then db.looks.build, db.looks.list = build, rows end
+end
+
+local function readCategory(cat, spot)
+	local set = {}
+	local looks = call(C_TransmogCollection.GetCategoryAppearances, cat, spot)
+	if type(looks) ~= "table" then return set end
+	for _, look in ipairs(looks) do
+		local id = type(look) == "table" and number(look.visualID)
+		if id and plain(look.isHideVisual) ~= true then set[id] = true end
+	end
+	return set
+end
+
+local function canScan()
+	local tc = C_TransmogCollection
+	return C_Timer and C_Timer.After and tc and type(tc.PlayerHasTransmogItemModifiedAppearance) == "function"
+end
+
+local function scanLooks()
+	if looksBusy then return end
+	looksBusy, looksChanged = true, {}
+	local has, owned, lists, nextId, cat = C_TransmogCollection.PlayerHasTransmogItemModifiedAppearance, {}, {}, 1, 1
+	-- The game wants to know which slot is being dressed; the category decides what it lists
+	local spot = TransmogUtil and call(TransmogUtil.GetTransmogLocation, "HEADSLOT", 0, 0)
+	-- true = finished
+	local function step()
+		if nextId <= LOOK_MAX then
+			for id = nextId, nextId + LOOK_STEP - 1 do
+				if plain(has(id)) == true then owned[id] = true end
+			end
+			nextId = nextId + LOOK_STEP
+			return false
+		elseif spot and cat <= TRANSMOG_CATEGORIES then
+			lists[cat] = readCategory(cat, spot)
+			cat = cat + 1
+			return false
+		end
+		-- Nothing at all: the collection wasn't loaded yet, so what was saved before stays
+		if next(owned) then
+			for id, have in pairs(looksChanged) do owned[id] = have or nil end
+			looksOwned = owned
+			saveOwned()
+			saveList(lists)
+		end
+		return true
+	end
+	local function run()
+		if InCombatLockdown() then return C_Timer.After(5, run) end
+		local ok, done = pcall(step)
+		if not ok then db.errors = (db.errors or 0) + 1; db.lastError = tostring(done) end
+		if ok and not done then return C_Timer.After(LOOK_TICK, run) end
+		looksBusy, looksDone = false, GetTime()
+	end
+	run()
+end
+
+-- Looks changed: one new scan, not sooner than LOOK_AGAIN after the last one
+local function looksLater()
+	if looksWaiting or not canScan() then return end
+	looksWaiting = true
+	C_Timer.After(math.max(LOOK_WAIT, looksDone + LOOK_AGAIN - GetTime()), function()
+		looksWaiting = false
+		if looksBusy then looksLater() else scanLooks() end
+	end)
+end
+
+-- One look learned or lost: saved a moment later, without waiting for the next scan
+local function onLook(id, have)
+	id = number(id)
+	if not id then return end
+	looksChanged[id] = have
+	if not looksOwned then return end
+	looksOwned[id] = have or nil
+	if looksSaving then return end
+	looksSaving = true
+	C_Timer.After(2, function()
+		looksSaving = false
+		local ok, err = pcall(saveOwned)
+		if not ok then db.errors = (db.errors or 0) + 1; db.lastError = tostring(err) end
+	end)
+end
+
 local function makeWindow()
 	window = CreateFrame("Frame", "LootTrackerForeverWindow", UIParent, "BackdropTemplate")
 	window:SetSize(250, 62)
@@ -627,6 +784,7 @@ local function start()
 	add({ type = "login", session = db.session })
 	-- Mounts, pets and gear may not be loaded at PLAYER_LOGIN yet
 	for _, what in ipairs({ "mounts", "pets", "worn", "transmog" }) do snapLater(what, 5) end
+	looksLater()
 	-- 0.7.0 / 0.7.1 switched the combat log on; 0.7.2 never touches it (Lokiy: it broke raid logs). Their settings go.
 	db.settings.log, db.settings.logHistory = nil, nil
 end
@@ -650,13 +808,15 @@ local HANDLERS = {
 	COMPANION_LEARNED = function() snapLater("mounts", 1); snapLater("pets", 1) end,
 	PLAYER_EQUIPMENT_CHANGED = function() snapLater("worn", 1) end,
 	-- fires for every appearance learned (a whole loot window at once): one read a few seconds later
-	TRANSMOG_COLLECTION_UPDATED = function() snapLater("transmog", 5) end,
+	TRANSMOG_COLLECTION_UPDATED = function() snapLater("transmog", 5); looksLater() end,
+	TRANSMOG_COLLECTION_SOURCE_ADDED = function(id) onLook(id, true) end,
+	TRANSMOG_COLLECTION_SOURCE_REMOVED = function(id) onLook(id, false) end,
 	TRADE_SKILL_SHOW = function() snapLater("recipes", 1) end,
 	TRADE_SKILL_LIST_UPDATE = function() snapLater("recipes", 2) end,
 }
 -- Events Forever may not have: registering an unknown event raises, so these are tried one by one
 local OPTIONAL = { NEW_MOUNT_ADDED = true, NEW_PET_ADDED = true, COMPANION_LEARNED = true, PLAYER_EQUIPMENT_CHANGED = true,
-	TRANSMOG_COLLECTION_UPDATED = true,
+	TRANSMOG_COLLECTION_UPDATED = true, TRANSMOG_COLLECTION_SOURCE_ADDED = true, TRANSMOG_COLLECTION_SOURCE_REMOVED = true,
 	TRADE_SKILL_SHOW = true, TRADE_SKILL_LIST_UPDATE = true }
 
 frame:RegisterEvent("ADDON_LOADED")

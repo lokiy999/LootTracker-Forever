@@ -19,6 +19,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from convert_wowhead import NotForever, convert, is_wowhead, realm_of, to_lua  # noqa: E402
+from looks import unpack  # noqa: E402
 from luadata import Parser, as_list  # noqa: E402
 
 MEMORY_LIMIT = 1024 * 1024 * 1024  # bytes of address space for this process
@@ -30,7 +31,7 @@ MIN_TIME = 1767225600               # 2026-01-01: earlier timestamps are wrong
 FUTURE_SLACK = 2 * 86400
 
 TOP_KEYS = {"format", "game", "realm", "player", "guid", "chars", "faction", "class", "addon", "interface", "seq", "session",
-            "settings", "events", "stats", "skipped", "errors", "lastError", "via", "converted", "collection"}
+            "settings", "events", "stats", "skipped", "errors", "lastError", "via", "converted", "collection", "looks"}
 EVENT_TYPES = {"loot", "kill", "boss", "got", "won", "made", "login"}
 SOURCES = {"mob", "object", "other"}
 KILLERS = {"me", "party", "pet"}
@@ -48,6 +49,8 @@ SNAPSHOT_ROWS = {  # part -> the fields one row may have (FORMAT.md, "Collection
     "transmog": {"cat", "name", "have", "total"},  # 0.6.1
 }
 COUNTS = {"q", "have", "total"}  # fields that may be 0; every other number in a row is an ID
+LOOK_KEYS = {"t", "n", "owned", "build", "list"}
+MAX_LOOKS = 100_000                 # more than the game has
 PROFESSION_KEYS = {"skill", "max", "t", "known", "unknown"}
 
 
@@ -129,6 +132,24 @@ def collection(col):
                 need(isinstance(r, dict) and set(r) <= {"id", "name"} and is_int(r.get("id")) and r["id"] > 0
                      and (r.get("name") is None or isinstance(r["name"], str)), "An unknown recipe has the wrong shape.")
     return len(col)
+
+
+def looks(v):
+    """0.8.0: the account's collected looks and the game's list of them (looks.py). -> how many are collected."""
+    need(isinstance(v, dict) and set(v) <= LOOK_KEYS, "The transmog looks have the wrong shape.")
+    need(opt_id(v.get("t")) and (v.get("build") is None or (isinstance(v["build"], str) and v["build"].isalnum())),
+         "The transmog looks have an invalid time or game version.")
+    rows = as_list(v.get("list"))
+    need(len(rows) <= 40 and all(isinstance(r, dict) and set(r) == {"cat", "ids"} and is_int(r["cat"]) and 1 <= r["cat"] <= 40 for r in rows),
+         "The list of transmog looks has the wrong shape.")
+    try:
+        owned = unpack(as_list(v.get("owned")), MAX_LOOKS)
+        for r in rows:
+            unpack(as_list(r["ids"]), MAX_LOOKS)
+    except ValueError:
+        raise Refused("A transmog look has an invalid ID.")
+    need(v.get("n") == len(owned), "The number of transmog looks doesn't match their list.")
+    return len(owned)
 
 
 def wowhead(top):
@@ -237,13 +258,14 @@ def summarize(text, converted_out=None):
             need(is_int(e.get("item")) and e["item"] > 0, "A loot line has no valid item ID.")
     need(corpses or items or bosses or kills, "The file has no loot data yet.")
     snapshots = collection(db["collection"]) if db.get("collection") is not None else 0
+    collected = looks(db["looks"]) if db.get("looks") is not None else 0
     if via_wowhead and converted_out:
         with open(converted_out, "w", encoding="utf-8") as f:
             f.write(to_lua(db))
     return {"format": db["format"], "characters": sorted(chars), "corpses": corpses, "items": items, "kills": kills,
             "bosses": bosses, "events": sum(kinds.values()), "eventTypes": kinds,
             "addons": [str(db.get("addon"))[:20]], "from": min(times), "to": max(times), "values": nodes,
-            "skipped": db.get("skipped") or 0, "via": db.get("via"), "collection": snapshots}
+            "skipped": db.get("skipped") or 0, "via": db.get("via"), "collection": snapshots, "looks": collected}
 
 
 def main():
