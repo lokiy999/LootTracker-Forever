@@ -387,6 +387,7 @@
     // each epic's first drop in the data, newest of those first
     const first = new Map();
     for (const d of recent) if (d.q >= 4) first.set(d.id, d);  // newest first: the last one set is the oldest
+    // shown without "disenchanted into" (Lokiy, 2026-12-30): that stays in Recent drops and Who got what
     const firsts = [...first.values()].sort((a, b) => b.t - a.t).slice(0, 5);
     const runs = listOf("instances").flatMap((x) => (x.runList || []).map((r) => ({ ...r, inst: x.name }))).sort((a, b) => b.start - a.start).slice(0, 6);
     const PAY_MIN = 10;
@@ -404,7 +405,7 @@
     view.innerHTML = `<div class="ov"><div class="box"><div class="box-h"><h2>Recent drops</h2>${seg}</div>
         ${shown.length ? shown.map(dropLine).join("") : '<p class="small">No drops of this quality yet.</p>'}
         ${drops.length > 15 ? `<button class="more" data-ov="all">${OV.all ? "Show fewer" : `Show all ${drops.length}`}</button>` : ""}</div>
-      <div><div class="box"><h2>New epics</h2>${firsts.length ? firsts.map(dropLine).join("") + '<p class="small">The first time each epic was seen drop.</p>' : '<p class="small">No epic yet.</p>'}</div>
+      <div><div class="box"><h2>New epics</h2>${firsts.length ? firsts.map((d) => dropLine({ ...d, deInto: null })).join("") + '<p class="small">The first time each epic was seen drop.</p>' : '<p class="small">No epic yet.</p>'}</div>
         <div class="box"><h2>Recent runs</h2>${runs.length ? runs.map((r) => line(`${goInst(r.inst)} ${(r.got && r.got.length ? r.got : r.items).filter((d) => (d.q ?? 0) >= 3).slice(0, 6).map(icon).join("")}`,
           `${r.chars.map(charName).join(", ")}${r.secs ? ` · ${secs(r.secs)}` : ""} · ${r.kills} kills${r.bosses.length ? ` · ${r.bosses.length} boss${r.bosses.length === 1 ? "" : "es"}` : ""}`,
           `<b>${gold(r.copper)}</b><br>${when(r.start)}`)).join("") : '<p class="small">No instance runs yet.</p>'}</div></div></div>

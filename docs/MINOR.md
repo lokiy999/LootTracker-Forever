@@ -30,3 +30,6 @@
 
 ## 2026-12-19
 - Instances tab: "Latest run" is the default sort, first in the row (Lokiy).
+
+## 2026-12-30
+- Overview: "disenchanted into" no longer shows in New epics, until further notice (Lokiy). Recent drops and Who got what keep it.
