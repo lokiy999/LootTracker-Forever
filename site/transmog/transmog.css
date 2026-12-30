@@ -23,3 +23,9 @@
 .look details ul { list-style: none; margin: 4px 0 0; padding: 0; } .look details li { padding: 3px 0; border-top: 1px solid var(--line); }
 .tick { color: var(--have); }
 @media (max-width: 760px) { .slots { grid-template-columns: 1fr 1fr; } }
+.sides { border: 0; margin: 0 0 12px; padding: 0; display: flex; align-items: center; gap: 10px; }
+.sides legend { float: left; padding: 0; color: var(--muted); font-size: 14px; }
+.sides .chip { --qc: var(--text); position: relative; cursor: pointer; }
+.only { display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 12px; }
+.only.s1 { color: #6cb0ff; }
+.only.s2 { color: #ff7b72; }

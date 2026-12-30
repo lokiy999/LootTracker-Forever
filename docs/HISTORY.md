@@ -751,3 +751,14 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - After the `--help` slip above: `collection/build.py` and `server/build_site.py` took any argument as their input folder, found
   nothing in it and wrote an empty live file. Both now stop with a usage line and write nothing when the folder doesn't
   exist; `collection/build.py` also when an uploads folder is given without an output file. cron.sh's calls are unchanged.
+
+## 2026-12-30: Transmog page: Horde, Alliance or both
+- Lokiy's characters are Horde, so looks only the Alliance can get are left out by default; the choice is at the top of the page and in
+  the address (`?side=alliance`, `?side=both`). Totals, slots and filters follow it. Collected looks always count. Looks and items of
+  one side carry a mark.
+- The game's public tables don't say the side. New `server/transmog_sides.py` (by hand, on the PC) takes it from two installed
+  addons: QuestieDB (races of quests, who NPCs are friendly to, rewards, vendors) and Polestar_ItemDB (quests with gear); only
+  those facts, credited on the page. They agree on 1,217 of 1,230 quests; for the rest the quest's races decide. PvP sets go by their rank's
+  name, reputation items by their tooltip. A look is one side's only when every known source is; not known = both.
+- Check with real data: none of the 1,443 collected looks came out as Alliance only.
+- Tests: `server/test_build_transmog.py`.

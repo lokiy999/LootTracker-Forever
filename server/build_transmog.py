@@ -4,7 +4,7 @@
     python3 build_transmog.py [data dir] [web root] [player]
 
 Reads the player's newest approved upload that has `looks` (addon 0.8.0, docs/FORMAT.md), the game tables
-(transmog_tables.py), and Wowhead's tooltips: the item database's (wowhead-details.json, only read) and its own for the
+(transmog_tables.py), the sides of quests and vendors (transmog_sides.py, optional), and Wowhead's tooltips: the item database's (wowhead-details.json, only read) and its own for the
 rest, <data dir>/transmog/wowhead-details.json, which wowhead_details.py fills from the db-wanted.json written there.
 Writes <web root>/transmog/data.json, and total.json for the crafting page's overview, only when they changed. Without `looks` in any upload yet: the tables' looks, none
 collected, and "read" is 0.
@@ -27,6 +27,12 @@ CATS = ["Head", "Shoulders", "Cloaks", "Chest", "Shirts", "Tabards", "Wrists", "
 SOURCES = {1: "drop", 2: "quest", 3: "vendor", 4: "drop", 7: "achievement", 8: "crafted"}  # any other: not known
 DROP = re.compile(r"Dropped by: ([^<]+)<")
 LEVEL = re.compile(r"Requires Level (?:<!--.*?-->)?(\d+)")
+# The PvP sets, by rank: some of their vendors aren't in any table. "Sergeant" is a rank of both sides
+RANKS = re.compile(r"(?:Premier )?(?:((?:Grand |Field )?Marshal|(?:Lieutenant )?Commander|Knight(?:-\w+)?|(?:Master Sergeant|Sergeant Major))|"
+                   r"((?:High )?Warlord|(?:Lieutenant )?General|Champion|Centurion|Legionnaire|(?:Blood|Stone) Guard|(?:First|Senior) Sergeant))'s ")
+# "Requires <reputation> - Exalted" in a tooltip, for the reputations only one side can have
+REPS = re.compile(r">\s*(?:(Theramore Expeditionary Force|The League of Arathor|Stormpike Guard|Silverwing Sentinels|Azeroth Commerce Authority)|"
+                  r"(Darkspear Raiders|The Defilers|Frostwolf Clan|Warsong Outriders|Durotar Supply and Logistics))\s*(?:<[^>]*>\s*)*- \w")
 CHANCE = re.compile(r"Drop Chance: ([\d.]+)%")
 START = '["looks"] = {'
 
@@ -84,8 +90,28 @@ def drop_of(tooltip):
     return [html.unescape(who.group(1)).strip(), float(chance.group(1)) if chance else None] if who else None
 
 
-def build(saved, tables, wow, npcs):
-    """saved = the upload's looks or None; wow = {item ID: Wowhead's answer}; npcs = {NPC ID: name}"""
+def side_of(item, name, kind, drop, sold, sides, tooltip=""):
+    """Who can get the item: 1 Alliance, 2 Horde, 3 both, 0 no source known. A source whose side isn't known counts as both."""
+    rep = REPS.search(tooltip or "")
+    if rep:
+        return 1 if rep.group(1) else 2
+    if drop or SOURCES.get(kind) in ("drop", "crafted", "achievement"):
+        return 3
+    side = sides["quest"].get(str(item), 3 if kind == 2 else 0)
+    if sold or kind == 3:
+        rank = RANKS.match(name)
+        if rank:
+            return side | (1 if rank.group(1) else 2)
+        for n, _ in sold:
+            side |= sides["npc"].get(str(n), 3)
+        if not sold:
+            side |= sides["sold"].get(str(item), 3)
+    return side
+
+
+def build(saved, tables, wow, npcs, sides=None):
+    """saved = the upload's looks or None; wow = {item ID: Wowhead's answer}; npcs = {NPC ID: name}; sides = transmog_sides.py's"""
+    sides = sides or {"quest": {}, "npc": {}, "sold": {}}
     saved = saved or {}
     items = {int(k): v for k, v in tables["items"].items()}
     vendors = {int(k): v for k, v in tables["vendors"].items()}
@@ -124,10 +150,14 @@ def build(saved, tables, wow, npcs):
             drop = drop_of(w.get("h"))
             where = SOURCES.get(kind) or ("drop" if drop else "vendor" if sold else None)
             out.append([item, name, q, level, w.get("i"), armor, where, int(src in owned), drop or 0,
-                        [[npcs.get(str(n)) or f"NPC {n}", zone] for n, zone in sold[:3]]])
+                        [[npcs.get(str(n)) or f"NPC {n}", zone] for n, zone in sold[:3]],
+                        side_of(item, name, kind, drop, sold, sides, w.get("h"))])
         # The item shown first: a collected one, then one whose source is known, the easiest to wear
         out.sort(key=lambda i: (-i[7], i[6] is None, not (i[8] or i[9]), i[3], i[0]))
-        rows.append([look, cat, int(look in have), out])
+        side = 0
+        for i in out:
+            side |= i[10]
+        rows.append([look, cat, int(look in have), out, side or 3])
     return {"read": saved.get("t") or 0, "build": tables["build"], "listBuild": saved.get("build"), "sources": len(owned),
             "unknown": len(owned - {int(k) for k in tables["sources"]}), "cats": CATS, "looks": rows}, sorted(wanted_npcs), wanted_items
 
@@ -144,7 +174,7 @@ def main():
     shared, mine = load(os.path.join(data, "wowhead-details.json"), {}), load(os.path.join(own, "wowhead-details.json"), {})
     wow = {**mine.get("item", {}), **shared.get("item", {})}
     npcs = {**mine.get("npc", {}), **shared.get("npc", {})}
-    page, wanted_npcs, wanted_items = build(newest_looks(data, player), tables, wow, npcs)
+    page, wanted_npcs, wanted_items = build(newest_looks(data, player), tables, wow, npcs, load(os.path.join(own, "sides.json")))
     want = {"item": sorted(wanted_items - {int(k) for k in shared.get("item", {})}),
             "npc": [n for n in wanted_npcs if str(n) not in shared.get("npc", {})]}
     write(os.path.join(own, "db-wanted.json"), want)
