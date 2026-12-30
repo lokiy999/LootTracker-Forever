@@ -777,3 +777,8 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 ## 2026-12-30: Transmog page: class filter
 - Lokiy's yes. "Class" in the filter box: everything a class can get (`?cls=priest`: items without a class mark count for everyone), or only
   the items marked for it (`?cls=priest-only`). Armour a class can't wear is not left out: looks are learned for the whole account.
+
+## 2026-12-30: Transmog page: all item details in, first automatic update
+- The big lookup is done (3,430 items, 0 left) and the cron step ran for the first time at 19:30: 1,443 of 4,456 looks, 304 Alliance only,
+  299 Horde only. One collected look now counts as Alliance only: its one item with a known name (286733, Fightin Fish) is an Alliance
+  quest reward, and Lokiy has the look from an item the tables do not hold. Collected looks always show, so nothing to fix.
