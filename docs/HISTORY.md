@@ -622,3 +622,17 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   Wailing Caverns, Dire Maul, Shadowfang Keep, The Drowned City and Alcaz Prison.
 - Checked on the real data: the parts' loot, coins, kills and bosses add up to the old totals.
 - Tests: `server/test_sides.py`.
+
+## 2026-12-30: "Disenchanted into" in Who got what and recent drops
+- Lokiy asked whether the site can tell which items they disenchanted. The addon has recorded it exactly since 0.5.0
+  (the Disenchant cast, the bag item clicked just before it, the materials from the loot window), so this is site
+  only: no addon or upload change. Forever's group loot has only Need, Greed and Pass, so there's no Disenchant roll
+  to record.
+- `server/build_site.py`: `disenchant_links` links an uploader's own loot chat line to their later disenchant of that
+  item (the newest unlinked line of the same item before it; other players' lines never). `run_list` and
+  `recent_drops` add `deInto` ([{id, count}]) to such lines. On the live data: 187 run lines and 114 recent drops,
+  e.g. Kilt of Eternal Devotion (The Barrow Deeps, 12-29) into Malleable Essence of Nature and Nexus Crystal.
+- `site/index.html`: "disenchanted into ..." under the item in an opened run's Who got what and in the Overview's
+  drops.
+- `server/test_flow.py`: Ragefire's item 14148 and its disenchant into 2 of 14343; another player's line stays
+  unmarked.

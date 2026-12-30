@@ -101,6 +101,7 @@
   .sign { font: inherit; font-size: .88rem; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; margin-top: 8px; }
   .sign:hover { border-color: var(--accent); }
   a.go { color: var(--text); } a.go:hover { color: var(--accent); }
+  .de { color: var(--faint); font-size: .8rem; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -136,6 +137,8 @@
   const npc = (m) => `<a href="${WOWHEAD}/npc=${m.id}">${esc(m.name || `NPC ${m.id}`)}</a>`;
   // an item as its icon alone (Wowhead adds the icon and the tooltip; the name isn't filled in)
   const icon = (i) => Site.link(i.id, { q: i.q, text: "", cls: "ico" });
+  // "disenchanted into 1 Nexus Crystal, 1 Malleable Essence of Nature": the uploader's own item, from their disenchant
+  const deInto = (d) => d.deInto ? `<div class="de">disenchanted into ${d.deInto.map((g) => `${g.count > 1 ? `${g.count}× ` : ""}${item(g)}`).join(", ")}</div>` : "";
   const spell = (id) => `<a href="${WOWHEAD}/spell=${id}">spell ${id}</a>`;
   const secs = (s) => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "–";
   const CLASS = { WARRIOR: "#c69b6d", PALADIN: "#f48cba", HUNTER: "#aad372", ROGUE: "#fff468", PRIEST: "#ffffff",
@@ -300,7 +303,7 @@
       const mine = new Map(r.chars.map((c) => [c.split("-")[0], c]));
       const shown = (got.length ? got : r.items).filter((d) => d.q == null ? true : d.q >= INST.q);
       h += `<div class="body cols"><div><h4>${got.length ? "Who got what" : "Loot"}</h4>`;
-      h += !shown.length ? '<p class="small">Nothing at this quality.</p>' : `<table>${shown.map((d) => `<tr><td>${item(d)}</td>` +
+      h += !shown.length ? '<p class="small">Nothing at this quality.</p>' : `<table>${shown.map((d) => `<tr><td>${item(d)}${deInto(d)}</td>` +
         (got.length ? `<td>${mine.has(d.who) ? charName(mine.get(d.who)) : esc(d.who)}</td>` : "") + `<td class="num">×${d.count}</td></tr>`).join("")}</table>`;
       h += "</div><div>";
       if (v) h += `<h4>Worth to you</h4>${[["Coins", v.coins], ["Auction House items", v.ah], ["Vendor items", v.vendor]].map(([l, c]) => `<div class="kv"><span>${l}</span><span>${gold(Math.round(c))}</span></div>`).join("")}` +
@@ -372,7 +375,7 @@
   const line = (left, sub, right) => `<div class="line"><div><div>${left}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="right">${right}</div></div>`;
   const goInst = (name) => `<a class="go" href="#" data-inst="${esc(name)}">${esc(name)}</a>`;
   const getter = (d) => { const p = listOf("players").find((x) => x.name.split("-")[0] === d.who); return p ? who({ name: d.who, class: p.class }) : esc(d.who); };
-  const dropLine = (d) => line(`${item(d)}${d.count > 1 ? ` <span class="small">×${d.count}</span>` : ""}`,
+  const dropLine = (d) => line(`${item(d)}${d.count > 1 ? ` <span class="small">×${d.count}</span>` : ""}${deInto(d)}`,
     [d.npc ? `from ${npc({ id: d.npc, name: d.npcName })}` : "", d.place ? (d.inst ? goInst(d.place) : esc(d.place)) : ""].filter(Boolean).join(" · "),
     `${getter(d)}<br>${when(d.t)}`);
   function renderOverview() {

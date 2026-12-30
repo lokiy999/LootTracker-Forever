@@ -376,6 +376,10 @@ def main():
         # quality (no quality.json here) stays out
         feed = [(g["id"], g["who"], g.get("npcName"), g["place"]) for g in d["recent"] if g["place"] == "Ragefire Chasm"]
         assert feed == [(14148, "Crafter", "Ragefire Trogg", "Ragefire Chasm")], d["recent"]
+        # "disenchanted into": the uploader's own line linked to their later disenchant of that item; others' lines never
+        into = [{"id": 14343, "count": 2}]
+        assert [g.get("deInto") for g in runs[2]["got"]] == [None, into], runs[2]["got"]
+        assert next(g for g in d["recent"] if g["id"] == 14148).get("deInto") == into, d["recent"]
         assert (rf["avgSecs"], rf["last"], rf["chests"]) == (runs[2]["secs"], NOW + 7250, 0), rf
         assert [(m["id"], m["kills"], m["corpses"]) for m in rf["mobs"]] == [(11520, 3, 2), (11518, 1, 0)], rf["mobs"]
         assert rf["kills"] == 4 and rf["bosses"][0]["name"] == "Taragaman", rf
@@ -407,7 +411,7 @@ def main():
         assert (swarm["seen"], swarm["kills"], swarm["name"]) == (1, 0, "Silithid Swarm"), swarm
         hog = next(m for m in d["mobs"] if m["id"] == 448)
         assert hog["seen"] > hog["kills"] and d["totals"]["seen"] == sum(m["seen"] for m in d["mobs"]), (hog, d["totals"])
-        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot, combat logs, runs, who got what, drop feed")
+        print("ok: refusals, review, approve, duplicate events, site build, instances, gathering, crafting, 0.5.0 repair, quick runs, empty realm, battlegrounds, kills seen, collection snapshot, combat logs, runs, who got what, drop feed, disenchanted into")
     finally:
         srv.terminate()
         srv.wait()

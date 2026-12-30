@@ -254,7 +254,38 @@ def split_sides(evs, deaths):
                     e["inst"], e["part"] = side, f"{iid}:{run[0]}:{n}"
 
 
-def run_list(runs, evs, deaths, mobs, items):
+def disenchant_links(evs):
+    """{(who, item): [(time received, [{id, count}])]}: a loot chat line of the uploader's own, linked to their later
+    disenchant of that item (Lokiy, 2026-12-30: "disenchanted into ..." in Who got what). The disenchant names its item
+    (the bag item clicked just before the cast), so this is exact, not a guess by time. Each disenchant takes the
+    newest unlinked line of the same item before it; an item received twice and disenchanted once marks the newer."""
+    lines = {}  # (uploader, item) -> [got events]
+    for e in evs:
+        if e["type"] in ("got", "won") and e.get("item") and e.get("who") == e["uploader"].split("-")[0]:
+            lines.setdefault((e["uploader"], e["item"]), []).append(e)
+    out, used = {}, set()
+    for d in evs:
+        if not (d["type"] == "loot" and d.get("skill") == DISENCHANT and d.get("from")):
+            continue
+        before = [g for g in lines.get((d["uploader"], d["from"]), ()) if g["t"] <= d["t"] and id(g) not in used]
+        if not before:
+            continue
+        g = before[-1]
+        used.add(id(g))
+        gave = [{"id": i["id"], "count": i.get("count", 1)} for i in as_list(d.get("items"))]
+        out.setdefault((g["who"], g["item"]), []).append((g["t"], gave))
+    return out
+
+
+def de_of(links, e):
+    """What the item of loot chat line e was disenchanted into, if it was: [{id, count}] or None."""
+    for t, gave in links.get((e["who"], e["item"]), ()):
+        if abs(t - e["t"]) <= GOT_MATCH:
+            return gave
+    return None
+
+
+def run_list(runs, evs, deaths, mobs, items, links=None):
     """Each run's own numbers for the Instances tab: its time, characters, bosses, kills, gold and loot. Kills are its
     looted corpses plus its combat log deaths the addon had no record of, as for the whole instance. "got" is who
     received what, from the loot chat lines ("Osqq receives loot: [item]"): everyone in the group, not only the
@@ -291,6 +322,9 @@ def run_list(runs, evs, deaths, mobs, items):
             lines.setdefault(key, []).append(e["t"])
             run["got"].append({"id": e["item"], "q": items[e["item"]]["q"] if e["item"] in items else QUALITY.get(e["item"]),
                                "count": e.get("count") or 1, "who": e["who"], "t": e["t"]})
+            gave = de_of(links or {}, e)
+            if gave:
+                run["got"][-1]["deInto"] = gave
         if e["type"] == "loot" and e.get("how") and e.get("skill") == DISENCHANT:
             run["de"].append({"id": e.get("from") or 0, "got": [{"id": i["id"], "count": i.get("count", 1)} for i in as_list(e.get("items"))]})
         if e["type"] != "loot" or e.get("how"):
@@ -352,7 +386,7 @@ def match_deaths(deaths, evs):
     return extra, inst_extra, left
 
 
-def recent_drops(evs, items, mobs):
+def recent_drops(evs, items, mobs, links=None):
     """The Overview's drop feed, newest first: who received what, from the loot chat lines (everyone in the group),
     each line once however many uploaders saw it. Wowhead Looter uploads have no such lines: their looted items count
     as the uploader's. A line of the uploader's own gets the mob from their loot window a few seconds around it."""
@@ -372,12 +406,12 @@ def recent_drops(evs, items, mobs):
                 continue
             lines.setdefault(key, []).append(e["t"])
             drops = [(e["item"], e.get("count") or 1, None)]
-            who = e["who"]
+            who, gave = e["who"], de_of(links or {}, e)
             if who == e["uploader"].split("-")[0]:
                 near = [n for t, n in own.get((e["uploader"], e["item"]), ()) if abs(t - e["t"]) <= LOOT_MATCH]
                 drops = [(e["item"], e.get("count") or 1, near[0] if near else None)]
         elif e["type"] == "loot" and e.get("wowhead") and not e.get("how"):
-            who = e["uploader"].split("-")[0]
+            who, gave = e["uploader"].split("-")[0], None
             drops = [(it["id"], it.get("count", 1), e.get("npc")) for it in as_list(e.get("items"))]
         else:
             continue
@@ -389,6 +423,8 @@ def recent_drops(evs, items, mobs):
                  "inst": bool(e.get("inst"))}
             if npc:
                 d["npc"], d["npcName"] = npc, mobs[npc]["name"] if npc in mobs else None
+            if gave:
+                d["deInto"] = gave
             out.append(d)
     out.sort(key=lambda d: -d["t"])
     greens = [d for d in out if d["q"] == 2][:RECENT_GREENS]
@@ -581,7 +617,8 @@ def build(evs, info=None):
     for i in items.values():
         if i["q"] is None:
             i["q"] = QUALITY.get(i["id"])
-    run_info = run_list(runs, evs, unmatched, mobs, items)
+    links = disenchant_links(evs)
+    run_info = run_list(runs, evs, unmatched, mobs, items, links)
     for b in bosses.values():
         if HOME.get(b["encounter"]) in run_info:  # its own side, also when a run on the other side killed it
             b["inst"] = HOME[b["encounter"]]
@@ -611,7 +648,7 @@ def build(evs, info=None):
         gathering.append(g)
     crafting = [dict(c, by=sorted(c["by"])) for c in crafts.values()]
     return {"updated": int(time.time()), "totals": totals, "uploaders": len(players),
-            "recent": recent_drops(evs, items, mobs),
+            "recent": recent_drops(evs, items, mobs, links),
             "mobs": sorted(mobs.values(), key=lambda m: (-m["seen"], -m["kills"])),
             "items": sorted(items.values(), key=lambda i: (-(i["q"] or 0), -i["times"])),
             # A zone where only gathering happened has nothing for this list: it's under Gathering
