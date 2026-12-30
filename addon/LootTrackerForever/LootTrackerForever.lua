@@ -4,7 +4,7 @@
 -- DRAFT: replayed against real LootProbe data, but this addon itself hasn't run in game yet (TODO 4.7).
 
 local ADDON = "LootTrackerForever"
-local VERSION = "0.7.2"
+local VERSION = "0.7.3"
 
 local issecret = issecretvalue or function() return false end
 
@@ -14,7 +14,9 @@ local FISHING, DISENCHANT = 7620, 13262
 local KILL_XP_WINDOW = 2   -- seconds between a kill and its XP line, either way round
 local LOOT_CHECK_DELAY = 1.5
 local GATHER_WINDOW = 2
-local TOUCH_WINDOW = 8     -- seconds between clicking a bag item and the disenchant cast finishing
+local START_WINDOW = 2     -- seconds between clicking a bag item and the disenchant cast starting on it
+local TOUCH_WINDOW = 8     -- the same up to the cast finishing, for a cast whose start wasn't seen
+local CAST_WINDOW = 10     -- a disenchant start older than this isn't the cast that just finished
 local CRAFT_WINDOW = 3     -- seconds between a cast and its "You create:" line
 local MAX_TAPS = 3000
 
@@ -26,6 +28,7 @@ local gatherNames = {}   -- spell name -> the spell ID in GATHER_SPELLS (every r
 local lastGather, lastXp = -100, -100
 local lastGatherSkill
 local touched, touchedAt = nil, -100  -- the last bag item clicked or used: what a disenchant was cast on
+local castItem, castAt = nil, -100    -- that item when a disenchant cast started (nil = no fresh click)
 local disenchanted                    -- that item, once a disenchant cast finished
 local lastSpell, lastSpellAt = nil, -100
 local lastKill, lastKillTime
@@ -208,6 +211,16 @@ local function onXp(msg)
 	if lastKill and GetTime() - lastKillTime < KILL_XP_WINDOW then lastKill.xp = 1 end
 end
 
+-- The item is the one clicked when the cast starts: a click on something else during the cast is not it (0.7.3; Linen
+-- Cloth got recorded as disenchanted)
+local function onSpellStart(unit, _, spellId)
+	if plain(unit) ~= "player" then return end
+	spellId = plain(spellId)
+	if not spellId or gatherNames[C_Spell.GetSpellName(spellId) or ""] ~= DISENCHANT then return end
+	castAt = GetTime()
+	castItem = castAt - touchedAt < START_WINDOW and touched or nil
+end
+
 local function onSpell(unit, _, spellId)
 	if plain(unit) ~= "player" then return end
 	spellId = plain(spellId)
@@ -217,12 +230,18 @@ local function onSpell(unit, _, spellId)
 	if skill then
 		lastGather, lastGatherSkill = GetTime(), skill
 		if skill == DISENCHANT then
-			disenchanted = GetTime() - touchedAt < TOUCH_WINDOW and touched or nil
+			if GetTime() - castAt < CAST_WINDOW then
+				disenchanted = castItem
+			else
+				disenchanted = GetTime() - touchedAt < TOUCH_WINDOW and touched or nil
+			end
+			castItem, castAt = nil, -100
 		end
 	end
 end
 
--- Disenchanting targets a bag item, and no event says which: the last bag item clicked (or used) before the cast is it.
+-- Disenchanting targets a bag item, and no event says which: the last bag item clicked (or used) before the cast starts
+-- is it.
 -- Post-hooks only (hooksecurefunc), so nothing of Blizzard's is tainted.
 local function onTouch(bag, slot)
 	local get = C_Container and C_Container.GetContainerItemLink or GetContainerItemLink
@@ -618,6 +637,7 @@ local HANDLERS = {
 	CHAT_MSG_LOOT = onLootChat,
 	CHAT_MSG_COMBAT_XP_GAIN = onXp,
 	PARTY_KILL = onPartyKill,
+	UNIT_SPELLCAST_START = onSpellStart,
 	UNIT_SPELLCAST_SUCCEEDED = onSpell,
 	UNIT_HEALTH = noteUnit,
 	NAME_PLATE_UNIT_ADDED = noteUnit,

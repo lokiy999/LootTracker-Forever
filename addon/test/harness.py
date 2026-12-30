@@ -248,6 +248,43 @@ def gathering():
     assert made == [("made", 1251, 2, 3275), ("made", 5350, 1, None)], made
 
 
+def disenchant_item():
+    """0.7.3: a disenchant's item is the one clicked when the cast starts, not one clicked during the cast."""
+    lua = runtime()
+    load(lua, "../LootTrackerForever/LootTrackerForever.lua")
+    lua.execute('''fire("ADDON_LOADED", "LootTrackerForever"); fire("PLAYER_LOGIN")
+      bags["0:1"] = "|cff|Hitem:101:::|h[Gloves]|h|r"
+      bags["0:2"] = "|cff|Hitem:2589:::|h[Linen Cloth]|h|r"
+      bags["0:3"] = "|cff|Hitem:103:::|h[Boots]|h|r"
+      local n = 100
+      function click(slot) C_Container.PickupContainerItem(0, slot) end
+      function start(spell) fire("UNIT_SPELLCAST_START", "player", "x", spell or 13262) end
+      function done()
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 13262)
+        n = n + 1
+        loot = {{link="|cff|Hitem:10940:::|h[Dust]|h|r", count=1, q=1, guid="Item-0-1-2-3-0-0" .. n}}
+        fire("LOOT_READY", true); fire("LOOT_CLOSED")
+      end
+      function wait(s) time_now = time_now + s end
+      -- cloth clicked during the cast
+      wait(60); click(1); wait(0.3); start(); wait(1); click(2); wait(2); done()
+      -- the next item clicked during the cast, then disenchanted itself without another click in time
+      wait(60); click(1); start(); wait(1); click(3); wait(2); done(); wait(0.5); click(3); wait(0.2); start(); wait(3); done()
+      -- a cast stopped halfway, then another item
+      wait(60); click(1); start(); wait(1); click(3); wait(0.2); start(); wait(3); done()
+      -- nothing clicked near the start: not recorded, whatever was clicked before or during it
+      wait(60); click(2); wait(5); start(); wait(1); click(2); wait(2); done()
+      -- another player's cast and another spell of your own are not a start
+      wait(60); click(1); fire("UNIT_SPELLCAST_START", "target", "x", 13262); start(3275); wait(3); done()
+      -- a client that never says a cast started: as before 0.7.3
+      wait(60); click(3); wait(3); done()''')
+    db = lua.eval("LootTrackerForeverDB")
+    assert db.errors is None, db.lastError
+    evs = [db.events[i] for i in range(1, len(db.events) + 1)]
+    got = [e["from"] for e in evs if e.type == "loot"]
+    assert got == [101, 101, 103, 103, None, 101, 103], got
+
+
 def characters():
     """The save file is shared by the account: two characters keep their own events and window numbers."""
     lua = runtime()
@@ -283,6 +320,8 @@ def secrets():
       fire("PARTY_KILL", SECRET, SECRET)
       fire("CHAT_MSG_COMBAT_XP_GAIN", SECRET)
       fire("UNIT_HEALTH", SECRET)
+      fire("UNIT_SPELLCAST_START", SECRET, SECRET, SECRET)
+      fire("UNIT_SPELLCAST_START", "player", SECRET, SECRET)
       fire("UNIT_SPELLCAST_SUCCEEDED", SECRET, SECRET, SECRET)
       loot = {{link=SECRET, count=1, q=1, guid=SECRET}}
       fire("LOOT_READY", true); fire("LOOT_CLOSED")
@@ -455,6 +494,7 @@ def probe():
 if __name__ == "__main__":
     tracker()
     gathering()
+    disenchant_item()
     characters()
     secrets()
     collection()
@@ -462,6 +502,6 @@ if __name__ == "__main__":
     combat_log()
     looted_kills()
     probe()
-    print("ok: tracker, gathering, characters, secret values, collection, collection on the old API, combat log, "
+    print("ok: tracker, gathering, disenchanted item, characters, secret values, collection, collection on the old API, combat log, "
           "looted kills, probe")
     sys.exit(0)

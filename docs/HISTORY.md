@@ -686,3 +686,12 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Mob drops count once per corpse (`times`): a boss dropping two of an item passed 100% (5 mob / item pairs, now 0).
   `count` still has every one.
 - New `server/test_disenchants.py`. `test_flow.py`: Hogger's cloth is 7 drops from 7 corpses (one was looted twice), not 8.
+
+## 2026-12-30: Addon 0.7.3, a disenchant's item is the one clicked when the cast starts
+- Approved by Lokiy. Until now the last bag item clicked before the cast *finished* was taken (about 3 seconds later), so
+  a click on something else during the cast was recorded instead.
+- New `UNIT_SPELLCAST_START` handler: the item is the one clicked at most 2 s before the cast starts (`START_WINDOW`).
+  Nothing clicked by then: not recorded, rather than a guess. A cast whose start wasn't seen works as before 0.7.3.
+- Harness: `disenchant_item` (0.7.2's code fails it, recording the cloth), secret values for the new event.
+- Installed in Lokiy's game folder and as the /admin zip (0.7.2 zip in `~/forever-backups/zips/`). Not run in game yet
+  (TODO 8.8).
