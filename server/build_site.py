@@ -706,6 +706,8 @@ def build(evs, info=None):
 
 
 def main():
+    if not os.path.isdir(DATA):  # a wrong argument (--help) would otherwise empty the live page
+        sys.exit(f"nothing written: no data folder {DATA}. Usage: build_site.py [data dir] [output file]")
     info = {}
     QUALITY.update(item_quality.load(os.path.join(DATA, "quality.json")))
     result = build(sorted(events(info).values(), key=lambda e: e["t"]), info)

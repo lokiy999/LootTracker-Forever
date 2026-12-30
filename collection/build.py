@@ -406,6 +406,10 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    # A wrong argument (--help) would otherwise count as an empty uploads folder and empty the live page
+    if a and (len(a) < 2 or not os.path.isdir(a[0])):
+        sys.exit("nothing written. Usage: build.py [uploads dir, must exist] [out file, required with an uploads dir] "
+                 "[cache file] [approved dir]")
     d = build(*(a[:4]))
     ad = d["addon"]
     print(f"{day(d['updated'])} collection: {len(d['characters'])} characters, "

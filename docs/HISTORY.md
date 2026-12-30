@@ -746,3 +746,8 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   started by hand runs: both write the same cache file.
 - Tried in a throwaway folder: no tables, first run, nothing new, an upload, a failed build and the next try, a big lookup running.
 - After a game update `transmog_tables.py` still has to be run by hand (README).
+
+## 2026-12-30: The page builders stop on a wrong argument
+- After the `--help` slip above: `collection/build.py` and `server/build_site.py` took any argument as their input folder, found
+  nothing in it and wrote an empty live file. Both now stop with a usage line and write nothing when the folder doesn't
+  exist; `collection/build.py` also when an uploads folder is given without an output file. cron.sh's calls are unchanged.
