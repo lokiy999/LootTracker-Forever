@@ -97,8 +97,6 @@ def collection_page(data):
     assert c["cooldowns"] == [{"spell": 18560, "name": "Mooncloth", "ready": 1795800000}], c["cooldowns"]
     a = d["addon"]
     assert a["uploads"] == 1 and a["mountsRead"] and a["petsRead"], a
-    assert a["transmog"] == {"from": "Tester", "read": NOW + 50, "slots": [{"cat": 1, "name": "Head", "have": 12, "total": 300},
-                                                                         {"cat": 2, "name": "Shoulder", "have": 0, "total": 250}]}, a["transmog"]
     assert [(m["spell"], m["name"], m["who"]) for m in a["mounts"]] == [(470, None, ["Tester"]), (458, "Brown Horse", ["Tester"])], a["mounts"]
     assert a["pets"] == [{"species": 40, "npc": 7385, "spell": None, "name": "Cat", "count": 2, "who": ["Tester"]}], a["pets"]
     (c,) = a["characters"]

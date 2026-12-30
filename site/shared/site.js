@@ -2,7 +2,7 @@
 // Load it as the first script in <body>. Names: /items.json (server/item_index.py).
 "use strict";
 const Site = (() => {
-  const PAGES = [["/", "Loot"], ["/db/", "Database"], ["/crafting/", "Crafting & collection"], ["/upload/", "Upload"]];
+  const PAGES = [["/", "Loot"], ["/db/", "Database"], ["/transmog/", "Transmog"], ["/crafting/", "Crafting & collection"], ["/upload/", "Upload"]];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let items = {}, list = null;
   // Resolves when the names are in; never fails: without them links show "item 123" until Wowhead's script fills them in
@@ -43,7 +43,7 @@ const Site = (() => {
   const bar = document.createElement("div");
   bar.className = "sitebar";
   bar.innerHTML = `<div class="in"><nav aria-label="Pages">${PAGES.map(([href, label]) =>
-    `<a href="${href}"${location.pathname.replace(/index\.html$/, "") === href ? ' aria-current="page"' : ""}>${esc(label)}</a>`).join("")}</nav>
+    `<a href="${href}"${location.pathname.replace(/index\.html$/, "") === href ? ' aria-current="page"' : ""}>${esc(label).replace(" &amp; collection", '<span class="wide"> &amp; collection</span>')}</a>`).join("")}</nav>
     <div class="find"><input type="search" placeholder="Find an item" aria-label="Find an item by name or ID" role="combobox" aria-expanded="false"
       aria-controls="site-found" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul id="site-found" role="listbox" aria-label="Items" hidden></ul></div></div>`;
   document.body.prepend(bar);

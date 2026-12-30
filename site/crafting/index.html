@@ -314,7 +314,7 @@ const GROUP_TABS = { overview: ["Overview"], recipes: ["Recipes"], plan: ["What 
   collection: ["Collection", { items: "Blues & epics", pets: "Mounts & pets", transmog: "Transmog" }],
   sales: ["Sales and prices", { calc: "Calculator", prices: "Prices", batches: "Batches", tsm: "TSM data" }] };
 const VIEWS = { overview: () => overviewView(), recipes: () => catalogView(), plan: () => planView(), skill: () => skillView(),
-  items: () => itemsView(), pets: () => petsView(), transmog: () => transmogView(),
+  items: () => itemsView(), pets: () => petsView(),
   calc: () => calcView(), prices: () => pricesView(), batches: () => batchesView(), tsm: () => tsmView() };
 const groupOf = (t) => Object.keys(GROUP_TABS).find((g) => g === t || GROUP_TABS[g][1]?.[t]);
 const lastIn = { collection: "items", sales: "calc" };  // the page of a group you were on
@@ -326,6 +326,7 @@ function openTab(t) {
   if (t === "upload") { location.replace("/upload/"); return false; }  // moved there with the loot upload
   const one = /^recipe-(\d+)$/.exec(t);  // an item page's link to one recipe
   if (one) { C.jump = +one[1]; t = "recipes"; }
+  if (t === "transmog") { location.replace("/transmog/"); return false; }  // its own page since 2026-12-30
   if (t === "missing") { C.show = "missing"; t = "recipes"; }
   if (GROUP_TABS[t]?.[1]) t = lastIn[t];
   if (!VIEWS[t]) return false;
@@ -345,7 +346,7 @@ window.addEventListener("hashchange", () => go(location.hash.slice(1)));
 
 function render() {
   const group = groupOf(tab), pages = GROUP_TABS[group][1];
-  const btn = (k, label, on) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${on}">${esc(label)}</button>`;
+  const btn = (k, label, on) => k === "transmog" ? `<a class="tab" href="/transmog/">${esc(label)}</a>` : `<button class="tab" role="tab" data-tab="${k}" aria-selected="${on}">${esc(label)}</button>`;
   tabs.innerHTML = Object.entries(GROUP_TABS).map(([k, [label]]) => btn(k, label, k === group)).join("");
   subs.hidden = !pages; subs.innerHTML = pages ? Object.entries(pages).map(([k, label]) => btn(k, label, k === tab)).join("") : "";
   const saved = Math.max(0, ...chars().flatMap((c) => [c.saved || 0, c.cooldownsRead || 0]));
@@ -1294,9 +1295,9 @@ function planView() {
 }
 
 // ---------- your characters and collection ----------
-// /collection/data.json (public): characters, profession levels, known recipes, cooldowns, blues and epics, mounts, pets
-// and transmog, built on the server from the TSM, Tradebook and LootTracker Forever uploads (collection/build.py)
-const D = { data: null, error: null, q: "", char: "", gone: false };
+// /collection/data.json (public): characters, profession levels, known recipes, cooldowns, blues and epics, mounts
+// and pets, built on the server from the TSM, Tradebook and LootTracker Forever uploads (collection/build.py). Looks: /transmog/total.json (server/build_transmog.py)
+const D = { data: null, looks: null, error: null, q: "", char: "", gone: false };
 const CLASS = { WARRIOR: "#c69b6d", PALADIN: "#f48cba", HUNTER: "#aad372", ROGUE: "#fff468", PRIEST: "#ffffff",
   SHAMAN: "#0070dd", MAGE: "#3fc7eb", WARLOCK: "#8788ee", DRUID: "#ff7c0a" };
 const PLACE = { bag: "bags", bank: "bank", mail: "mail", auction: "auction house" };
@@ -1315,8 +1316,10 @@ async function loadCollection() {
   } catch (e) { D.error = e.message || "Couldn't reach the server."; }
   D.known = null;
   render();
+  const t = await fetch("/transmog/total.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : null).catch(() => null);
+  if (t?.read) { D.looks = t.have; if (tab === "overview") render(); }
 }
-const addon = () => D.data?.addon || { characters: [], mounts: [], pets: [], transmog: null };
+const addon = () => D.data?.addon || { characters: [], mounts: [], pets: [] };
 const chars = () => D.data?.characters || [];
 const who = (n) => `<span style="color:${charColor[first(n)] || "inherit"}">${esc(first(n))}</span>`;
 const dayOf = (t) => t ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -1376,7 +1379,7 @@ function overviewView() {
   const boe = D.data.items.filter((i) => !i.kind && i.held);
   const big = [[knownBy().size, "Recipes known"], [boe.filter((i) => i.quality === 3).length, "BoE blues held"], [boe.filter((i) => i.quality >= 4).length, "BoE epics held"],
     ...(a.mountsRead ? [[a.mounts.length, "Mounts"]] : []), ...(a.petsRead ? [[a.pets.length, "Companions"]] : []),
-    ...(a.transmog ? [[a.transmog.slots.reduce((n, s) => n + s.have, 0), "Appearances"]] : [])]
+    ...(D.looks != null ? [[D.looks, "Transmog looks"]] : [])]
     .map(([v, l]) => `<div class="bigstat"><div class="n">${v.toLocaleString("en")}</div><div class="l">${l}</div></div>`).join("");
   return `<div class="big">${big}</div>${profs}${cooldownCard(now)}
     <h2>Recently collected</h2>${grid([["What"], ["Kind"], ["Character"], ["First seen", 1]], recent.map((x) => `<tr>
@@ -1445,16 +1448,6 @@ function petsView() {
       <td>${qItem(i)}</td><td>${i.kind === "mount" ? "Mount" : "Pet"}</td><td>${heldBy(i)}</td><td class="num">${seenOn(i.firstSeen)}</td></tr>`),
       "No unlearned mount or pet items in bags, bank or mail.")}
     <p class="note">On Forever, mounts and companions are learned for the whole account and use the item up; the last list is the items still waiting.</p>`;
-}
-function transmogView() {
-  if (!D.data) return noData();
-  const t = addon().transmog;
-  if (!t) return `<div class="card empty">No transmog collection read yet. It comes from LootTracker Forever 0.6.1 or later, if the
-    game lets addons read the appearance collection.</div>`;
-  const have = t.slots.reduce((n, s) => n + s.have, 0), total = t.slots.reduce((n, s) => n + s.total, 0), pct = (a, b) => (b ? a / b * 100 : 0).toFixed(1);
-  return `<p class="note">Appearances collected for the account: ${have.toLocaleString("en")} of ${total.toLocaleString("en")} (${pct(have, total)}%). Read on ${who(t.from)}, ${dayOf(t.read)}.</p>
-    <div class="profs">${t.slots.map((s) => `<div class="prof"><span class="top"><b>${esc(s.name || `Category ${s.cat}`)}</b><span class="lvl">${s.have.toLocaleString("en")} / ${s.total.toLocaleString("en")}</span></span>
-      ${meter(s.have, s.total)}<span class="small">${pct(s.have, s.total)}% collected</span></div>`).join("")}</div>`;
 }
 
 // ---------- skill-up planner ----------

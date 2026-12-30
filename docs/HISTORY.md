@@ -723,3 +723,17 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   every item with a look, and `server/build_transmog.py` names those from Wowhead.
 - 0.8.0 and 0.8.1 installed in Lokiy's game folder and as the /admin zip (Lokiy's OK; older zips in
   `~/forever-backups/zips/`).
+
+## 2026-12-30: The transmog page, forever.lokiy.dev/transmog/
+- Lokiy asked for the transmog looks they have and miss. The page lists every look the game lists (4,452 for 1.60.1.71619)
+  with the items that give it: have / missing, slot, armour type, source, required level, search; the filters are in the address.
+  First real data: 1,443 of 4,456 looks (32%), from 1,632 collected items.
+- `server/build_transmog.py`: a look counts as collected when any of its items is. Sources come from the game's own type
+  (quest, vendor, drop, crafted), vendors from its tables (990 items), mobs and chances from Wowhead's tooltips. "Hidden Shirt"
+  and the like are not looks and are left out. The per-character `transmog` counts only include what a class can use.
+- Menu: a fifth entry; "Crafting & collection" is "Crafting" on phones, or the menu is wider than the screen.
+- Crafting page: the Transmog tab links to the new page (Lokiy's OK), old `#transmog` links go there too, and the overview's
+  number is the new page's total. `collection/build.py` no longer writes `transmog`; the addon still saves the counts.
+- Tests: `server/test_build_transmog.py`. Checked in a browser at desktop width, 375 and 360 px.
+- Slip: while testing, `collection/build.py --help` was run on the server; it takes any argument as its uploads folder and wrote
+  an empty live `collection/data.json`. Rebuilt about 15 seconds later, the same numbers as before; nothing else was touched.

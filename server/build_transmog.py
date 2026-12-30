@@ -6,7 +6,7 @@
 Reads the player's newest approved upload that has `looks` (addon 0.8.0, docs/FORMAT.md), the game tables
 (transmog_tables.py), and Wowhead's tooltips: the item database's (wowhead-details.json, only read) and its own for the
 rest, <data dir>/transmog/wowhead-details.json, which wowhead_details.py fills from the db-wanted.json written there.
-Writes <web root>/transmog/data.json, only when it changed. Without `looks` in any upload yet: the tables' looks, none
+Writes <web root>/transmog/data.json, and total.json for the crafting page's overview, only when they changed. Without `looks` in any upload yet: the tables' looks, none
 collected, and "read" is 0.
 """
 import glob
@@ -102,6 +102,8 @@ def build(saved, tables, wow, npcs):
     known, no_list = {look for _, look in listed}, not listed
     # A look the game's list lacks still counts when it's collected; without any list, the tables' looks do
     for look, srcs in by_look.items():
+        if (items[srcs[0][1]][0] or "").startswith("Hidden "):  # "show nothing in this slot", not a look
+            continue
         if look not in known and (look in have or no_list and look in named):
             listed.add((items[srcs[0][1]][3], look))
     rows, wanted_npcs, wanted_items = [], set(), set()
@@ -148,6 +150,7 @@ def main():
     write(os.path.join(own, "db-wanted.json"), want)
     left = sum(1 for kind, ids in want.items() for i in ids if str(i) not in mine.get(kind, {}))
     changed = write(os.path.join(web, "transmog", "data.json"), page)
+    write(os.path.join(web, "transmog", "total.json"), {"have": sum(r[2] for r in page["looks"]), "total": len(page["looks"]), "read": page["read"]})
     print(f"transmog: {sum(r[2] for r in page['looks'])} of {len(page['looks'])} looks, {left} lookups to do"
           f"{'' if changed else ', nothing changed'}")
 

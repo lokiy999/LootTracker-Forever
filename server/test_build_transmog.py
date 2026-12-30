@@ -66,6 +66,9 @@ more = {**SAVED, "list": [{"cat": 1, "ids": pack([70])}]}
 one = lambda s, w: next(r for r in build(s, tables, w, {})[0]["looks"] if r[0] == 70)  # noqa: E731
 assert one(more, {})[3] == [] and one({**more, "owned": pack([4])}, {})[3][0][1] == "Item 103"
 assert one(more, {"103": {"n": "New Hat", "q": 3, "i": "x", "h": "Requires Level 58"}})[3][0][1:5] == ["New Hat", 3, 58, "x"]
+# "Hidden Hat" shows nothing in a slot: not a look, even when the game says it's collected
+hide = {**tables, "items": {**tables["items"], "105": ["Hidden Hat", 1, 0, 1, None]}}
+assert all(r[0] != 80 for r in build(SAVED, hide, WOW, {})[0]["looks"])
 # No looks uploaded yet: every look with a named item, none collected
 page, _, _ = build(None, tables, {}, {})
 assert sorted((r[0], r[2]) for r in page["looks"]) == [(50, 0), (60, 0), (80, 0)] and page["read"] == 0, page
@@ -119,4 +122,6 @@ with tempfile.TemporaryDirectory() as d:
     with open(os.path.join(own, "db-wanted.json"), encoding="utf-8") as f:
         assert json.load(f) == {"item": [101], "npc": [7]}
     assert run().endswith("nothing changed")
+    with open(os.path.join(d, "web", "transmog", "total.json"), encoding="utf-8") as f:
+        assert json.load(f) == {"have": 1, "total": 2, "read": 5}
 print("ok: ID text, categories, tables, page data, no upload yet, cut from a save file, the whole run")

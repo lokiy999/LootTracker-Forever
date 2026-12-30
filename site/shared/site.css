@@ -20,5 +20,7 @@
   .sitebar .in { padding: 6px 8px; } .sitebar nav { width: 100%; } .sitebar nav a { flex: 1 1 auto; text-align: center; padding: 6px 8px; }
   .sitebar .find { max-width: none; }
 }
-/* four menu entries on the narrowest phones */
+/* five menu entries on a phone: "Crafting" without "& collection" */
+@media (max-width: 480px) { .sitebar nav .wide { display: none; } }
+/* the narrowest phones */
 @media (max-width: 374px) { .sitebar nav a { font-size: .84rem; padding: 6px 5px; } }
