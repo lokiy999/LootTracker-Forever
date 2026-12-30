@@ -773,3 +773,7 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   when every item with a known source is. Up to four classes: "Priest only"; more: "Not Mage".
 - No quest is limited only through an earlier quest in its chain (checked), so chains aren't followed.
 - Tests: `server/test_build_transmog.py`.
+
+## 2026-12-30: Transmog page: class filter
+- Lokiy's yes. "Class" in the filter box: everything a class can get (`?cls=priest`: items without a class mark count for everyone), or only
+  the items marked for it (`?cls=priest-only`). Armour a class can't wear is not left out: looks are learned for the whole account.

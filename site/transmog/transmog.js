@@ -12,7 +12,7 @@
   const ONLY = { horde: ["Horde only", 2], alliance: ["Alliance only", 1], both: ["Both sides", 3] };
   const CLASSES = [["Druid", 1024, "#ff7c0a"], ["Hunter", 4, "#aad372"], ["Mage", 128, "#3fc7eb"], ["Paladin", 2, "#f48cba"], ["Priest", 16, "#ffffff"],
     ["Rogue", 8, "#fff468"], ["Shaman", 64, "#4da3ff"], ["Warlock", 256, "#a3a4f5"], ["Warrior", 1, "#c69b6d"]];
-  const FIELDS = ["cat", "armor", "from", "only", "lmax"], PER_PAGE = 60;
+  const FIELDS = ["cat", "armor", "from", "only", "cls", "lmax"], PER_PAGE = 60;
   const $ = (id) => document.getElementById(id), esc = Site.esc, form = $("filters"), num = (n) => n.toLocaleString("en");
   let D = null, looks = [], rows = [], pageNo = 0, timer = 0;
 
@@ -66,25 +66,34 @@
   // The side the list is about: the filter's, else the one chosen at the top
   const listSide = () => ONLY[form.only.value]?.[1] || SIDES[side()][1];
 
+  // The class filter: "priest" = what a Priest can get, "priest-only" = what is marked for Priests (some marks name more classes)
+  function classFits() {
+    const [name, marked] = form.cls.value.split("-"), bit = (CLASSES.find(([n]) => n.toLowerCase() === name) || [])[1];
+    if (!bit) return () => true;
+    return (x) => x.cls ? !!(x.cls & bit) : !marked;
+  }
+
   // Looks for the chosen side; what is collected always counts
   const inSide = () => { const s = SIDES[side()][1]; return looks.filter((l) => l.have || l.side & s); };
 
   // Armour type, source and level must fit one and the same item of the look
   function matches() {
-    const s = listSide(), q = plain(form.q.value).split(/\s+/).filter(Boolean), id = form.q.value.trim(), f = Object.fromEntries(FIELDS.map((n) => [n, form[n].value]));
-    const any = f.armor || f.from || f.lmax !== "";
+    const s = listSide(), fits = classFits(), q = plain(form.q.value).split(/\s+/).filter(Boolean), id = form.q.value.trim(), f = Object.fromEntries(FIELDS.map((n) => [n, form[n].value]));
+    const any = f.cls || f.armor || f.from || f.lmax !== "";
     return (f.only ? looks.filter((l) => l.side === s) : inSide()).filter((l) => (!f.cat || l.cat === +f.cat)
       && (!q.length || q.every((w) => l.find.includes(w)) || l.items.some((i) => String(i.id) === id))
-      && (!any || l.items.some((i) => (l.have || !i.side || i.side & s) && (!f.armor || i.armor === f.armor) && (!f.from || i.from === f.from) && (f.lmax === "" || i.level <= +f.lmax))));
+      && (!l.cls || fits(l) || f.cls.endsWith("-only"))
+      && (!any || l.items.some((i) => fits(i) && (l.have || !i.side || i.side & s) && (!f.armor || i.armor === f.armor) && (!f.from || i.from === f.from) && (f.lmax === "" || i.level <= +f.lmax))));
   }
 
   function render() {
     const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
     pageNo = Math.min(pageNo, pages - 1);
     $("count").textContent = `${num(rows.length)} look${rows.length === 1 ? "" : "s"}`;
+    const s = listSide(), fits = classFits();
     $("looks").innerHTML = rows.slice(pageNo * PER_PAGE, (pageNo + 1) * PER_PAGE).map((l) => {
-      // An item the chosen side can get goes first
-      const s = listSide(), [first, ...rest] = [...l.items].sort((a, b) => !(a.side & s) - !(b.side & s));
+      // An item the chosen side and class can get goes first
+      const bad = (i) => !(i.side & s) + 2 * !fits(i), [first, ...rest] = [...l.items].sort((a, b) => bad(a) - bad(b));
       return `<li class="look${l.have ? " have" : ""}"><img src="${icon(first?.icon)}" alt="" loading="lazy" width="36" height="36"><div>
         <div class="top"><span>${first ? link(first) : `<span class="muted">Look ${l.id}, no item known</span>`}</span><span class="badge">${l.have ? "✓ Have" : "Missing"}</span></div>
         <div class="where">${first ? marks(first) : ""}${esc(D.cats[l.cat - 1])}${first?.armor ? `, ${first.armor}` : ""} · ${first ? where(first) : "No known source"}</div>
@@ -137,6 +146,8 @@
     looks.sort((a, b) => a.cat - b.cat || !a.items.length - !b.items.length || (a.items[0]?.level ?? 0) - (b.items[0]?.level ?? 0) || (a.items[0]?.name || "").localeCompare(b.items[0]?.name || ""));
     form.armor.innerHTML = opt("", "Any") + Object.entries(ARMOR).map(([k, v]) => opt(k, v)).join("");
     form.from.innerHTML = opt("", "Anywhere") + Object.entries(FROM).map(([k, v]) => opt(k, v)).join("");
+    const group = (label, end, text) => `<optgroup label="${label}">${CLASSES.map(([n]) => opt(n.toLowerCase() + end, text(n))).join("")}</optgroup>`;
+    form.cls.innerHTML = opt("", "Any") + group("Everything a class can get", "", (n) => n) + group("Only class items", "-only", (n) => `${n} items`);
     form.only.innerHTML = opt("", "Anyone") + Object.entries(ONLY).map(([k, [v]]) => opt(k, v)).join("");
     $("shows").innerHTML = Object.entries(SHOWS).map(([k, v]) => `<label class="chip"><input type="radio" name="show" value="${k}"><span>${v} <small id="n-${k}"></small></span></label>`).join("");
     $("sides").innerHTML = Object.entries(SIDES).map(([k, [v]]) => `<label class="chip"><input type="radio" name="side" value="${k}"><span>${v}</span></label>`).join("");
