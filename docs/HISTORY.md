@@ -695,3 +695,11 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Harness: `disenchant_item` (0.7.2's code fails it, recording the cloth), secret values for the new event.
 - Installed in Lokiy's game folder and as the /admin zip (0.7.2 zip in `~/forever-backups/zips/`). Not run in game yet
   (TODO 8.8).
+
+## 2026-12-30: The item database updates by itself
+- Lokiy's OK. New last step in `server/cron.sh`: when `loot.json`, the tooltip cache or the database's own scripts are newer than
+  `/db/data/items.json`, it runs `build_db.py`, then `wowhead_details.py` for at most 100 new items, mobs or objects; the next
+  run builds what they added, until nothing is left. The crontab is unchanged.
+- It's the last step with a time limit on both scripts, so a failure or a slow answer can't hold up the site build, the item
+  names or the backups. Tried in a throwaway folder: new data, items left to look up, nothing to do, a failed build and the next try.
+- After the fixes above, all 5,306 mob / item counts and all 250 disenchanted items are the same as in `loot.json`.

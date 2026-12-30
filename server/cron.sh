@@ -61,3 +61,16 @@ if [ ! -e "$INDEX" ] || [ -n "$(find /var/www/forever/loot.json "$COLL" /home/lo
 	N=$(python3 /home/lokiy/forever/server/item_index.py 100 2>>"$LOG") || N="item index failed"
 	echo "$(date -u '+%F %T') $N" >>"$LOG"
 fi
+
+# The item database (/db/data/): after the loot pages or its own scripts changed, or new Wowhead tooltips came in. New
+# items are looked up at most 100 a run; what they add is built in the next run, until nothing is left. Keep it last: a
+# failure or a slow answer here can't hold up anything above (Lokiy's OK, 2026-12-30)
+DB=/var/www/forever/db/data/items.json
+if [ ! -e "$DB" ] || [ -n "$(find /var/www/forever/loot.json "$DATA/wowhead-details.json" /home/lokiy/forever/server/build_db.py /home/lokiy/forever/server/item_stats.py -newer "$DB" -print -quit 2>/dev/null)" ]; then
+	if N=$(timeout 240 python3 /home/lokiy/forever/server/build_db.py "$DATA" 2>>"$LOG"); then
+		W=$(timeout 240 python3 /home/lokiy/forever/server/wowhead_details.py 100 "$DATA" 2>>"$LOG") || W="Wowhead lookups failed"
+		echo "$(date -u '+%F %T') $(echo "$N" | tail -n 1); $W" >>"$LOG"
+	else
+		echo "$(date -u '+%F %T') item database build failed" >>"$LOG"
+	fi
+fi
