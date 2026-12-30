@@ -96,7 +96,7 @@
       <tr><td><b>+Wowhead_Looter.lua</b></td><td>loot only, with less detail</td><td></td></tr>
       <tr><td><b>WoWCombatLog….txt</b></td><td>which mobs died in dungeons</td><td></td></tr></tbody></table>
     <h2 class="next">Crafting, for Lokiy only</h2>
-    <table><thead><tr><th>File</th><th>Gives</th><th>Last upload</th></tr></thead><tbody>
+    <table><thead><tr><th>File</th><th>Gives</th><th>Last upload <a href="#" id="ages-show" title="Asks for the admin password">show</a></th></tr></thead><tbody>
       <tr><td><b>TradeSkillMaster.lua</b></td><td>sales, purchases, stock, gold<div class="small">From every computer you play on: rows already here are skipped.</div></td><td id="age-tsm">–</td></tr>
       <tr><td><b>CraftProfit.lua</b></td><td>Auction House prices<div class="small">Run a CraftProfit scan at the Auction House first.</div></td><td id="age-cp">–</td></tr>
       <tr><td><b>Tradebook.lua</b></td><td>known recipes, levels, cooldowns<div class="small">Open each profession's window once first.</div></td><td id="age-tb">–</td></tr></tbody></table>
@@ -218,14 +218,13 @@
     if (r.status === 401) throw new Error("This file needs the admin password. Press Upload again to sign in.");
     if (!r.ok) throw new Error(j.error || `Upload failed (${r.status}). Try again later.`);
     x.say = `${x.kind.ok(j)}.`;
-    signedIn(true);
+    signedIn();
   }
-  function signedIn(set) {
+  function signedIn() {  // remembered for the crafting page
     try {
       const s = JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}");
-      if (set && !s.tsmSignedIn) localStorage.setItem(CRAFT_KEY, JSON.stringify({ ...s, tsmSignedIn: true }));
-      return set || !!s.tsmSignedIn;
-    } catch (e) { return false; }
+      if (!s.tsmSignedIn) localStorage.setItem(CRAFT_KEY, JSON.stringify({ ...s, tsmSignedIn: true }));
+    } catch (e) { /* not remembered */ }
   }
 
   $("form").addEventListener("submit", async (e) => {
@@ -240,9 +239,11 @@
       catch (err) { x.state = "bad"; x.say = err instanceof TypeError ? "Couldn't reach the server, or the file changed since you chose it. Choose it again." : err.message; }
     }
     busy = false; draw(); ages();
+    if (todo.some((x) => !x.kind.loot && x.state === "ok")) craftAges();  // just signed in for the upload
   });
 
-  // How old each file's data here is. The crafting files' dates are private, so only when signed in
+  // How old each file's data here is. The crafting files' dates are private: only after such an upload or a click on
+  // "show", so opening the page never asks for the password
   function age(id, t) {
     if (!t) return;
     const h = (Date.now() / 1000 - t) / 3600, el = $(id);
@@ -251,10 +252,11 @@
   }
   async function ages() {
     fetch("/loot.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => age("age-loot", Math.max(...(d.recent || []).map((x) => x.t)))).catch(() => {});
-    if (!signedIn()) return;
+  }
+  async function craftAges() {
     try {
-      const r = await fetch("/craft/api/tsm", { cache: "no-store" }); if (!r.ok) return;
-      const d = await r.json();
+      const d = await Site.getPrivate();
+      $("ages-show").hidden = true;
       age("age-tsm", d.uploads?.[0]?.at); age("age-cp", d.craftprofit?.uploads?.[0]?.at); age("age-tb", d.tradebook?.[0]?.at);
     } catch (e) { /* the dates stay empty */ }
   }
@@ -265,6 +267,7 @@
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); add([...e.dataTransfer.files]); });
+  $("ages-show").addEventListener("click", (e) => { e.preventDefault(); craftAges(); });
   draw(); ages();
 </script>
 </body>

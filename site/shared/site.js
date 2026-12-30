@@ -11,8 +11,9 @@ const Site = (() => {
   const name = (id) => items[id]?.[0] ?? null;
   const quality = (id) => items[id]?.[1] ?? null;
   const sell = (id) => items[id]?.[2] ?? null;  // copper a vendor pays for one; null = not known yet
-  // The private data (prices, sales, stock), behind the admin password. The crafting page's saved state remembers that this
-  // browser has signed in; without it only call getPrivate() on a click: the browser may ask for the password
+  // The private data (prices, sales, stock), behind the admin password. Only call getPrivate() on a click: the browser asks
+  // for the password whenever it no longer has it. The crafting page's saved state remembers that this browser has signed
+  // in, for the crafting page only (it loads the data by itself)
   const CRAFT_KEY = "forever-craft-v1";
   const saved = () => { try { return JSON.parse(localStorage.getItem(CRAFT_KEY) || "{}"); } catch { return {}; } };
   const signedIn = () => !!saved().tsmSignedIn;
@@ -69,5 +70,5 @@ const Site = (() => {
   });
   input.addEventListener("blur", () => setTimeout(close, 150));
   box.addEventListener("mousedown", (e) => { const li = e.target.closest("[data-i]"); e.preventDefault(); if (li) open(found[+li.dataset.i]); });
-  return { ready, name, quality, sell, link, search, esc, signedIn, getPrivate };
+  return { ready, name, quality, sell, link, search, esc, getPrivate };
 })();

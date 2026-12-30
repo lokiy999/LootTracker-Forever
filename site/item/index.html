@@ -207,7 +207,7 @@ pick(); render();
 const get = (url, into, what) => fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then((d) => { into.data = d; }).catch(() => { failed.push(what); });
 Promise.all([Site.ready, get("/loot.json", L, "the loot data"), get("/craft/api/catalog", C, "the recipes"), get("/collection/data.json", D, "the characters")]).then(render);
-if (Site.signedIn()) signIn();  // otherwise only the button does: no password box for visitors
+// Prices and sales load from their Sign in button only: loading them here made the browser ask for the password
 </script>
 </body>
 </html>

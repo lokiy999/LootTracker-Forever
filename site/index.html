@@ -478,7 +478,7 @@
   }
   window.addEventListener("hashchange", () => { fromHash(); if (data) render(); });
   fromHash();
-  if (Site.signedIn()) loadValues();
+  // Run values load from their Sign in button only: loading them here made the browser ask for the password on every visit
 
   Promise.all([fetch("loot.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }), Site.ready]).then(([d]) => {
     data = d;

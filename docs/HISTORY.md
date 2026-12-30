@@ -636,3 +636,15 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   drops.
 - `server/test_flow.py`: Ragefire's item 14148 and its disenchant into 2 of 14343; another player's line stays
   unmarked.
+
+## 2026-12-30: No login box on the loot, item and upload pages
+- Lokiy got a login box on every visit to forever.lokiy.dev and had to press Cancel. Not Caddy: only `/admin*` and
+  `/craft/api/tsm*` have a password. Since "What a dungeon run is worth" (2026-12-22) these pages loaded the private
+  prices by themselves in a browser that had signed in once; when the browser no longer had the password, that request
+  made it ask.
+- `site/index.html`, `site/item/index.html`: prices load from their Sign in button only. `site/upload/index.html`: the
+  crafting files' last upload dates load from a new "show" link, or after uploading such a file. `site/shared/site.js`:
+  `signedIn` is no longer exported; the remembered sign-in is for the crafting page only, which still loads by itself.
+- The cost: run values and item prices take one click per visit, also while the browser still has the password.
+- Tested against a local stand-in with a remembered sign-in: the old loot page asked for private data on opening, the
+  three new pages didn't, and Sign in / "show" still loaded everything.
