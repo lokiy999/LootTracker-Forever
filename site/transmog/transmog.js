@@ -8,7 +8,8 @@
   const ARMOR = { cloth: "Cloth", leather: "Leather", mail: "Mail", plate: "Plate" };
   const SHOWS = { all: "All", have: "Have", missing: "Missing", unknown: "Missing, no known source" };
   const SIDES = { horde: ["Horde", 2], alliance: ["Alliance", 1], both: ["Both", 3] };  // Lokiy's characters are Horde
-  const FIELDS = ["cat", "armor", "from", "lmax"], PER_PAGE = 60;
+  const ONLY = { horde: ["Horde only", 2], alliance: ["Alliance only", 1], both: ["Both sides", 3] };
+  const FIELDS = ["cat", "armor", "from", "only", "lmax"], PER_PAGE = 60;
   const $ = (id) => document.getElementById(id), esc = Site.esc, form = $("filters"), num = (n) => n.toLocaleString("en");
   let D = null, looks = [], rows = [], pageNo = 0, timer = 0;
 
@@ -50,14 +51,17 @@
     history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
   }
 
+  // The side the list is about: the filter's, else the one chosen at the top
+  const listSide = () => ONLY[form.only.value]?.[1] || SIDES[side()][1];
+
   // Looks for the chosen side; what is collected always counts
   const inSide = () => { const s = SIDES[side()][1]; return looks.filter((l) => l.have || l.side & s); };
 
   // Armour type, source and level must fit one and the same item of the look
   function matches() {
-    const s = SIDES[side()][1], q = plain(form.q.value).split(/\s+/).filter(Boolean), id = form.q.value.trim(), f = Object.fromEntries(FIELDS.map((n) => [n, form[n].value]));
+    const s = listSide(), q = plain(form.q.value).split(/\s+/).filter(Boolean), id = form.q.value.trim(), f = Object.fromEntries(FIELDS.map((n) => [n, form[n].value]));
     const any = f.armor || f.from || f.lmax !== "";
-    return inSide().filter((l) => (!f.cat || l.cat === +f.cat)
+    return (f.only ? looks.filter((l) => l.side === s) : inSide()).filter((l) => (!f.cat || l.cat === +f.cat)
       && (!q.length || q.every((w) => l.find.includes(w)) || l.items.some((i) => String(i.id) === id))
       && (!any || l.items.some((i) => (l.have || !i.side || i.side & s) && (!f.armor || i.armor === f.armor) && (!f.from || i.from === f.from) && (f.lmax === "" || i.level <= +f.lmax))));
   }
@@ -68,7 +72,7 @@
     $("count").textContent = `${num(rows.length)} look${rows.length === 1 ? "" : "s"}`;
     $("looks").innerHTML = rows.slice(pageNo * PER_PAGE, (pageNo + 1) * PER_PAGE).map((l) => {
       // An item the chosen side can get goes first
-      const s = SIDES[side()][1], [first, ...rest] = [...l.items].sort((a, b) => !(a.side & s) - !(b.side & s));
+      const s = listSide(), [first, ...rest] = [...l.items].sort((a, b) => !(a.side & s) - !(b.side & s));
       return `<li class="look${l.have ? " have" : ""}"><img src="${icon(first?.icon)}" alt="" loading="lazy" width="36" height="36"><div>
         <div class="top"><span>${first ? link(first) : `<span class="muted">Look ${l.id}, no item known</span>`}</span><span class="badge">${l.have ? "✓ Have" : "Missing"}</span></div>
         <div class="where">${only(l.side)}${esc(D.cats[l.cat - 1])}${first?.armor ? `, ${first.armor}` : ""} · ${first ? where(first) : "No known source"}</div>
@@ -121,9 +125,12 @@
     looks.sort((a, b) => a.cat - b.cat || !a.items.length - !b.items.length || (a.items[0]?.level ?? 0) - (b.items[0]?.level ?? 0) || (a.items[0]?.name || "").localeCompare(b.items[0]?.name || ""));
     form.armor.innerHTML = opt("", "Any") + Object.entries(ARMOR).map(([k, v]) => opt(k, v)).join("");
     form.from.innerHTML = opt("", "Anywhere") + Object.entries(FROM).map(([k, v]) => opt(k, v)).join("");
+    form.only.innerHTML = opt("", "Anyone") + Object.entries(ONLY).map(([k, [v]]) => opt(k, v)).join("");
     $("shows").innerHTML = Object.entries(SHOWS).map(([k, v]) => `<label class="chip"><input type="radio" name="show" value="${k}"><span>${v} <small id="n-${k}"></small></span></label>`).join("");
     $("sides").innerHTML = Object.entries(SIDES).map(([k, [v]]) => `<label class="chip"><input type="radio" name="side" value="${k}"><span>${v}</span></label>`).join("");
-    $("sides").addEventListener("change", () => { overview(); update(); });
+    $("sides").addEventListener("change", () => {
+      if (side() !== "both" && form.only.value !== "both" && form.only.value !== side()) form.only.value = "";  // or the list shows the other side
+      overview(); update(); });
     const start = (keepPage) => { readState(); overview(); readState(); update(keepPage); };  // the slot list depends on the side, the slot on the list
     start(true);
     form.addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(update, ["search", "number"].includes(e.target.type) ? 150 : 0); });

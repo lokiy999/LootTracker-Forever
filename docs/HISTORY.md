@@ -762,3 +762,7 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   name, reputation items by their tooltip. A look is one side's only when every known source is; not known = both.
 - Check with real data: none of the 1,443 collected looks came out as Alliance only.
 - Tests: `server/test_build_transmog.py`.
+
+## 2026-12-30: Transmog page: filter on who can get a look
+- Lokiy asked for a Horde / Alliance filter too: "Who can get it" in the filter box (`?only=horde`, `alliance` or `both`) shows only the looks of one
+  side, or those both sides can get. It searches all looks, also those the choice at the top leaves out; the totals keep following that choice.
