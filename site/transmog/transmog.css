@@ -1,0 +1,25 @@
+/* The transmog page (/transmog/), on top of the item database's styles (/db/db.css). */
+:root { --have: #4cc38a; }
+.total strong { font-size: 1.15rem; } .total p { margin: 6px 0 0; }
+.bar { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: var(--have); border-radius: 99px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.slots button { font: inherit; font-size: .85rem; text-align: left; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 7px 10px; cursor: pointer; min-width: 0; }
+.slots button:hover { border-color: var(--accent); } .slots button:focus-visible { outline: 2px solid var(--accent); }
+.slots button[aria-pressed="true"] { border-color: var(--accent); background: var(--panel-2); }
+.slots span { display: flex; justify-content: space-between; gap: 6px; } .slots small { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.slots .bar { height: 5px; margin-top: 5px; }
+.filters .chip { --qc: var(--text); }
+.looks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px; align-items: start; }
+.look { display: flex; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: var(--radius); padding: 9px 11px; min-width: 0; }
+.look.have { border-left-color: var(--have); }
+.look > img { width: 36px; height: 36px; border-radius: 4px; border: 1px solid #000; flex: none; background: var(--panel-2); }
+.look > div { min-width: 0; flex: 1; font-size: .9rem; overflow-wrap: anywhere; }
+.look .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.badge { font-size: .75rem; white-space: nowrap; color: var(--muted); } .have .badge { color: var(--have); }
+.where { color: var(--muted); font-size: .82rem; }
+.look details { font-size: .85rem; margin-top: 3px; } .look summary { cursor: pointer; color: var(--accent); }
+.look details ul { list-style: none; margin: 4px 0 0; padding: 0; } .look details li { padding: 3px 0; border-top: 1px solid var(--line); }
+.tick { color: var(--have); }
+@media (max-width: 760px) { .slots { grid-template-columns: 1fr 1fr; } }

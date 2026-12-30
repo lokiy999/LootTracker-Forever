@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transmog · WoW Forever</title>
+<meta name="description" content="Every transmog look in WoW Forever: which ones Lokiy has, which are missing, and where they come from.">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/shared/site.css">
+<link rel="stylesheet" href="/db/db.css">
+<link rel="stylesheet" href="/transmog/transmog.css">
+</head>
+<body>
+<script src="/shared/site.js"></script>
+<main>
+  <section class="intro"><h1>Transmog</h1>
+    <p class="muted">Every look in the game, for Lokiy's whole account. <span id="read"></span></p></section>
+  <section id="total" class="card total" aria-live="polite"><strong>Loading…</strong></section>
+  <section id="slots" class="slots" aria-label="Looks per slot"></section>
+  <form id="filters" class="card filters loading" autocomplete="off">
+    <fieldset class="f-quality"><legend>Show</legend><div id="shows" class="chips"></div></fieldset>
+    <label class="f-name">Name or source<input name="q" type="search" placeholder="Item name, item ID, mob, vendor or zone"></label>
+    <label>Slot or weapon<select name="cat"></select></label>
+    <label>Armour type<select name="armor"></select></label>
+    <label>Comes from<select name="from"></select></label>
+    <label>Required level up to<input name="lmax" type="number" min="0" max="60" placeholder="any"></label>
+    <div class="f-actions"><button type="button" id="reset">Reset all</button></div>
+  </form>
+  <div id="results-top" class="results-head"><strong id="count" role="status"></strong><div class="pager"></div></div>
+  <ul id="looks" class="looks"></ul>
+  <div class="results-foot"><div class="pager"></div></div>
+  <p class="muted small">One look can come from several items: having any one of them gives you the look. "No known source" means the game tables and Wowhead don't say where it comes from; some of those looks may be impossible to get. The page is as new as the last upload.</p>
+</main>
+<footer>Looks and vendors from the game's own tables (<a href="https://wago.tools/">wago.tools</a>), drops and icons from <a href="https://www.wowhead.com/forever">Wowhead Forever</a>. Not affiliated with Blizzard.</footer>
+<script>const whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };</script>
+<script src="https://wow.zamimg.com/js/tooltips.js" async></script>
+<script src="/transmog/transmog.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""build_transmog.py and transmog_tables.py on made-up tables and uploads: python3 server/test_build_transmog.py"""
+import gzip
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from build_transmog import build, cut_looks, drop_of, newest_looks  # noqa: E402
+from looks import pack, unpack  # noqa: E402
+from transmog_tables import category, make  # noqa: E402
+
+# The ID text: what the addon writes (its harness checks the same function) comes back the same
+assert unpack(["a 1 z"]) == [10, 11, 46] and pack([46, 10, 11]) == ["a 1 z"]
+many = list(range(5, 60000, 37))
+assert unpack(pack(many)) == many and max(map(len, pack(many))) <= 190
+for bad in (["a  1"], ["-1"], ["a 0"], ["zzzzzz"], [5], ["A"], [""]):
+    try:
+        unpack(bad)
+    except ValueError:
+        continue
+    raise AssertionError(bad)
+
+assert [category(4, 1, 1), category(4, 6, 14), category(4, 0, 23), category(4, 1, 20), category(2, 7, 21), category(2, 19, 26)] == [1, 18, 19, 4, 14, 12]
+assert category(4, 0, 11) is None and category(0, 0, 0) is None  # a ring, a potion
+
+
+def item(i, cls, sub, inv, name, q=2, level=10):
+    return ({"ID": str(i), "ClassID": str(cls), "SubclassID": str(sub), "InventoryType": str(inv)},
+            {"ID": str(i), "Display_lang": name, "OverallQualityID": str(q), "RequiredLevel": str(level)})
+
+
+ITEMS = [item(100, 4, 1, 1, "Cloth Hat"), item(101, 4, 2, 1, "Leather Hat", level=5), item(102, 2, 7, 13, "Sword"), item(103, 4, 1, 1, ""),
+         item(104, 4, 0, 11, "Ring"), item(105, 4, 4, 1, "Plate Hat")]
+TABLES = {
+    "Item": [a for a, _ in ITEMS], "ItemSparse": [b for _, b in ITEMS],
+    "ItemModifiedAppearance": [{"ID": str(s), "ItemAppearanceID": str(a), "ItemID": str(i), "TransmogSourceTypeEnum": str(k)} for s, a, i, k in
+                               ((1, 50, 100, 4), (2, 50, 101, 3), (3, 60, 102, 9), (4, 70, 103, 2), (5, 80, 105, 2))],
+    "AreaTable": [{"ID": "12", "AreaName_lang": "Elwynn Forest"}],
+    "CollectableSourceInfo": [{"ID": "9", "ItemModifiedAppearanceID": "2"}],
+    "CollectableSourceVendorSparse": [{"CollectableSourceInfoID": "9", "CreatureID": "7", "AreaTableID": "12"}] * 2,
+}
+tables = json.loads(json.dumps(make("1.60.1.1", lambda t, b: TABLES[t])))  # through JSON, as the builder reads it
+assert set(tables["items"]) == {"100", "101", "102", "105"} and tables["items"]["101"] == ["Leather Hat", 2, 5, 1, "leather"]
+assert tables["vendors"] == {"2": [[7, "Elwynn Forest"]]}
+
+TIP = '<div class="whtt-extra whtt-droppedby">Dropped by: Kam&#39;s Foe</div><div class="whtt-extra whtt-dropchance">Drop Chance: 2.5%</div>'
+assert drop_of(TIP) == ["Kam's Foe", 2.5] and drop_of("") is None
+WOW = {"100": {"i": "hat", "h": TIP}, "102": None}
+# The game lists look 50 (head), 99 (unknown to the tables) and 60; look 80 isn't in its list but is collected
+SAVED = {"t": 5, "n": 3, "owned": pack([2, 5, 999]), "build": "1", "list": [{"cat": 1, "ids": pack([50, 99])}, {"cat": 14, "ids": pack([60])}]}
+page, npcs = build(SAVED, tables, WOW, {"7": "Bob"})
+rows = {(r[1], r[0]): r for r in page["looks"]}
+assert set(rows) == {(1, 50), (1, 99), (14, 60), (1, 80)} and npcs == [7], rows
+hat = rows[1, 50]
+assert hat[2] == 1 and [i[0] for i in hat[3]] == [101, 100], hat  # any one source gives the look; the collected item first
+assert hat[3][0][5:] == ["leather", "vendor", 1, 0, [["Bob", "Elwynn Forest"]]] and hat[3][1][6:9] == ["drop", 0, ["Kam's Foe", 2.5]], hat
+assert rows[1, 99][2:] == [0, []] and rows[14, 60][3][0][6] is None and rows[1, 80][2] == 1
+assert (page["sources"], page["unknown"], page["read"]) == (3, 1, 5), page
+# No looks uploaded yet: every look with a named item, none collected
+page, _ = build(None, tables, {}, {})
+assert sorted((r[0], r[2]) for r in page["looks"]) == [(50, 0), (60, 0), (80, 0)] and page["read"] == 0, page
+
+# The table is cut out of a save file as the game writes it, wherever it stands
+SAVE = '''LootTrackerForeverDB = {
+["events"] = {
+{
+["type"] = "login",
+["name"] = "a } brace",
+},
+},
+["looks"] = {
+["list"] = {
+{
+["cat"] = 1,
+["ids"] = {
+"1e 1d",
+},
+},
+},
+["n"] = 1,
+["t"] = 5,
+["owned"] = {
+"2",
+},
+},
+["seq"] = 4,
+}
+'''
+found = cut_looks(SAVE)
+assert found["n"] == 1 and found["owned"] == ["2"] and found["list"][0]["cat"] == 1, found
+assert cut_looks(SAVE.replace('["looks"]', '["other"]')) is None
+
+with tempfile.TemporaryDirectory() as d:
+    up, own = os.path.join(d, "approved", "Lokiy"), os.path.join(d, "transmog")
+    os.makedirs(up), os.makedirs(own)
+    for n, text in enumerate((SAVE.replace('"2"', '"1"'), SAVE, SAVE.replace('["looks"]', '["other"]'))):  # the newest has none
+        with gzip.open(os.path.join(up, f"{n}.lua.gz"), "wt", encoding="utf-8") as f:
+            f.write(text)
+        os.utime(os.path.join(up, f"{n}.lua.gz"), (n + 1000, n + 1000))
+    assert newest_looks(d, "Lokiy")["owned"] == ["2"] and newest_looks(d, "Nobody") is None
+    with open(os.path.join(own, "tables.json"), "w", encoding="utf-8") as f:
+        json.dump(tables, f)
+    with open(os.path.join(d, "wowhead-details.json"), "w", encoding="utf-8") as f:
+        json.dump({"item": {"100": WOW["100"]}, "npc": {}, "object": {}}, f)
+    run = lambda: subprocess.run([sys.executable, os.path.join(HERE, "build_transmog.py"), d, os.path.join(d, "web")],  # noqa: E731
+                                 check=True, capture_output=True, text=True).stdout.strip()
+    # Look 50 is collected through item 101; 101 and the vendor still to look up, 100 is in the shared cache
+    assert run() == "transmog: 1 of 2 looks, 2 lookups to do", run()
+    with open(os.path.join(own, "db-wanted.json"), encoding="utf-8") as f:
+        assert json.load(f) == {"item": [101], "npc": [7]}
+    assert run().endswith("nothing changed")
+print("ok: ID text, categories, tables, page data, no upload yet, cut from a save file, the whole run")
