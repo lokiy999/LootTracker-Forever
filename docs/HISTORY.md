@@ -693,8 +693,8 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - New `UNIT_SPELLCAST_START` handler: the item is the one clicked at most 2 s before the cast starts (`START_WINDOW`).
   Nothing clicked by then: not recorded, rather than a guess. A cast whose start wasn't seen works as before 0.7.3.
 - Harness: `disenchant_item` (0.7.2's code fails it, recording the cloth), secret values for the new event.
-- Installed in Lokiy's game folder and as the /admin zip (0.7.2 zip in `~/forever-backups/zips/`). Not run in game yet
-  (TODO 8.8).
+- Installed in Lokiy's game folder and as the /admin zip (0.7.2 zip in `~/forever-backups/zips/`). Confirmed in game
+  by Lokiy the same day (TODO 8.8).
 
 ## 2026-12-30: The item database updates by itself
 - Lokiy's OK. New last step in `server/cron.sh`: when `loot.json`, the tooltip cache or the database's own scripts are newer than

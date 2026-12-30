@@ -139,5 +139,6 @@ Steps:
       2026-11-29: all five live (1,629 deaths; Scarlet Monastery 454 looted → 1,219 kills, The Drowned City 66 → 369,
       Uldaman 114 → 290). The first 0.7.0 save file came with them: no errors, a collection snapshot.
 - Later, maybe: the log also has who dealt damage, so "kills you helped with" would be possible.
-- [ ] 8.8 **(Lokiy)** Try 0.7.3: disenchant an item and click a different bag item during the cast, `/reload`, upload.
-      The disenchant must name the first item.
+- [x] 8.8 **(Lokiy)** Try 0.7.3: disenchant an item and click a different bag item during the cast, `/reload`, upload.
+      The disenchant must name the first item. 2026-12-30: works. Two disenchants, another item clicked during a cast;
+      both named the right item (Titanosaur Scale Pendant, Dinofrill Casque), no errors.
