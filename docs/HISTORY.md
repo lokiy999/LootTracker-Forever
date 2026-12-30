@@ -713,3 +713,13 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   pass) and refuses impossible IDs. Live before the addon is given out.
 - Tests: harness `looks` (steps, combat, one look learned, a failed or empty scan, two classes, a new game version),
   six refusals in `test_flow.py`.
+
+## 2026-12-30: Addon 0.8.1, the game's list of looks is read too
+- 0.8.0's first upload had all 1,625 collected looks but no list. The addon asked `TransmogUtil.GetTransmogLocation` for
+  a slot, got nil, and took that for "can't read". The chat line that worked had passed the same nil: its third
+  argument was 0, which Lua counts as true ("secondary slot"), and there is none for the head. The argument is optional
+  in Forever (Blizzard's own interface code for 1.60.1.71619), so 0.8.1 leaves it out.
+- The public item table lacks most items Forever added: 979 of the 1,625 collected. `server/transmog_tables.py` now takes
+  every item with a look, and `server/build_transmog.py` names those from Wowhead.
+- 0.8.0 and 0.8.1 installed in Lokiy's game folder and as the /admin zip (Lokiy's OK; older zips in
+  `~/forever-backups/zips/`).

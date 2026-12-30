@@ -26,6 +26,7 @@ CATS = ["Head", "Shoulders", "Cloaks", "Chest", "Shirts", "Tabards", "Wrists", "
         "Axes (2H)", "Swords (2H)", "Maces (2H)", "Staves", "Polearms", "Bows", "Guns", "Crossbows"]
 SOURCES = {1: "drop", 2: "quest", 3: "vendor", 4: "drop", 7: "achievement", 8: "crafted"}  # any other: not known
 DROP = re.compile(r"Dropped by: ([^<]+)<")
+LEVEL = re.compile(r"Requires Level (?:<!--.*?-->)?(\d+)")
 CHANCE = re.compile(r"Drop Chance: ([\d.]+)%")
 START = '["looks"] = {'
 
@@ -95,18 +96,27 @@ def build(saved, tables, wow, npcs):
             have.add(look)
         if item in items:
             by_look.setdefault(look, []).append((src, item, kind))
+    # Without the game's list only looks with a named item count: the tables also hold many that were never used
+    named = {look for look, srcs in by_look.items() if any(items[i][0] for _, i, _ in srcs)}
     listed = {(r["cat"], look) for r in as_list(saved.get("list")) for look in unpack(as_list(r["ids"]))}
     known, no_list = {look for _, look in listed}, not listed
     # A look the game's list lacks still counts when it's collected; without any list, the tables' looks do
     for look, srcs in by_look.items():
-        if look not in known and (look in have or no_list):
+        if look not in known and (look in have or no_list and look in named):
             listed.add((items[srcs[0][1]][3], look))
-    rows, wanted_npcs = [], set()
+    rows, wanted_npcs, wanted_items = [], set(), set()
     for cat, look in sorted(listed):
         out = []
         for src, item, kind in by_look.get(look, []):
             name, q, level, _, armor = items[item]
             w = wow.get(str(item)) or {}
+            wanted_items.add(item)
+            if not name:
+                # Nobody knows it: not in the game, unless it's collected
+                if not w and src not in owned:
+                    continue
+                found = LEVEL.search(w.get("h") or "")
+                name, q, level = w.get("n") or f"Item {item}", w.get("q", 1), int(found.group(1)) if found else 0
             sold = vendors.get(src, [])
             wanted_npcs.update(v[0] for v in sold)
             drop = drop_of(w.get("h"))
@@ -117,7 +127,7 @@ def build(saved, tables, wow, npcs):
         out.sort(key=lambda i: (-i[7], i[6] is None, not (i[8] or i[9]), i[3], i[0]))
         rows.append([look, cat, int(look in have), out])
     return {"read": saved.get("t") or 0, "build": tables["build"], "listBuild": saved.get("build"), "sources": len(owned),
-            "unknown": len(owned - {int(k) for k in tables["sources"]}), "cats": CATS, "looks": rows}, sorted(wanted_npcs)
+            "unknown": len(owned - {int(k) for k in tables["sources"]}), "cats": CATS, "looks": rows}, sorted(wanted_npcs), wanted_items
 
 
 def main():
@@ -132,8 +142,8 @@ def main():
     shared, mine = load(os.path.join(data, "wowhead-details.json"), {}), load(os.path.join(own, "wowhead-details.json"), {})
     wow = {**mine.get("item", {}), **shared.get("item", {})}
     npcs = {**mine.get("npc", {}), **shared.get("npc", {})}
-    page, wanted_npcs = build(newest_looks(data, player), tables, wow, npcs)
-    want = {"item": sorted({i[0] for r in page["looks"] for i in r[3]} - {int(k) for k in shared.get("item", {})}),
+    page, wanted_npcs, wanted_items = build(newest_looks(data, player), tables, wow, npcs)
+    want = {"item": sorted(wanted_items - {int(k) for k in shared.get("item", {})}),
             "npc": [n for n in wanted_npcs if str(n) not in shared.get("npc", {})]}
     write(os.path.join(own, "db-wanted.json"), want)
     left = sum(1 for kind, ids in want.items() for i in ids if str(i) not in mine.get(kind, {}))

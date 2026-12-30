@@ -416,11 +416,11 @@ def looks():
       C_Timer.After = function(s, f) waits[#waits + 1] = s; timers[#timers + 1] = f end
       for i = 1000, 3000, 7 do have[i] = true end
       class = 1  -- the game's list leaves out what the class can't use: 902 for the first, 901 for the second
-      TransmogUtil = {GetTransmogLocation = function(slot) assert(slot == "HEADSLOT"); return {slot = slot} end}
+      TransmogUtil = {GetTransmogLocation = function() return nil end}  -- 0.8.0 took this nil for "can't read the list"
       C_TransmogCollection = {
         PlayerHasTransmogItemModifiedAppearance = function(id) if fails then error("no") end
           if id == 5 then return SECRET end; return have[id] == true end,
-        GetCategoryAppearances = function(c, spot) assert(spot.slot)
+        GetCategoryAppearances = function(c, spot) assert(spot == nil)
           if c == 1 then return {{visualID = 900 + class, isCollected = false}, {visualID = 77, isHideVisual = true}, {visualID = SECRET}} end
           if c == 27 then return {{visualID = 5}} end end}
       function drain(n) for i = 1, n or 1000 do if #timers == 0 then return i end; run_timers() end end''')

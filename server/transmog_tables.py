@@ -7,7 +7,8 @@ Run it by hand after a game update; the version is in .build.info in the World o
 <data dir>/transmog/tables.json for build_transmog.py:
     build    the version
     sources  {look source ID: [look ID, item ID, source type]}   ItemModifiedAppearance: one per item
-    items    {item ID: [name, quality, required level, category, armour type]}   only items with a name and a slot
+    items    {item ID: [name, quality, required level, category, armour type]}   every item with a look. The public table
+             lacks what the server sends later (most of Forever's own items): those have null for the first three
     vendors  {look source ID: [[NPC ID, zone or null], ...]}
 Category: 1 Head to 27 Crossbows (Enum.TransmogCollectionType, as in docs/FORMAT.md "Looks").
 """
@@ -39,16 +40,17 @@ def fetch(table, build):
 
 
 def make(build, get=fetch):
-    base = {r["ID"]: r for r in get("Item", build)}
-    items = {}
-    for r in get("ItemSparse", build):
-        b = base.get(r["ID"])
-        cat = b and category(int(b["ClassID"]), int(b["SubclassID"]), int(b["InventoryType"]))
-        if cat and r["Display_lang"]:
-            armor = TYPES.get(int(b["SubclassID"])) if b["ClassID"] == "4" and cat not in (3, 5, 6, 18, 19) else None
-            items[int(r["ID"])] = [r["Display_lang"], int(r["OverallQualityID"]), int(r["RequiredLevel"]), cat, armor]
     sources = {int(r["ID"]): [int(r["ItemAppearanceID"]), int(r["ItemID"]), int(r["TransmogSourceTypeEnum"])]
                for r in get("ItemModifiedAppearance", build)}
+    with_look = {str(v[1]) for v in sources.values()}
+    names = {r["ID"]: [r["Display_lang"], int(r["OverallQualityID"]), int(r["RequiredLevel"])]
+             for r in get("ItemSparse", build) if r["ID"] in with_look and r["Display_lang"]}
+    items = {}
+    for b in get("Item", build):
+        cat = b["ID"] in with_look and category(int(b["ClassID"]), int(b["SubclassID"]), int(b["InventoryType"]))
+        if cat:
+            armor = TYPES.get(int(b["SubclassID"])) if b["ClassID"] == "4" and cat not in (3, 5, 6, 18, 19) else None
+            items[int(b["ID"])] = [*names.get(b["ID"], (None, None, None)), cat, armor]
     zones = {r["ID"]: r["AreaName_lang"] for r in get("AreaTable", build)}
     info = {r["ID"]: int(r["ItemModifiedAppearanceID"]) for r in get("CollectableSourceInfo", build)}
     vendors = {}

@@ -44,7 +44,7 @@ TABLES = {
     "CollectableSourceVendorSparse": [{"CollectableSourceInfoID": "9", "CreatureID": "7", "AreaTableID": "12"}] * 2,
 }
 tables = json.loads(json.dumps(make("1.60.1.1", lambda t, b: TABLES[t])))  # through JSON, as the builder reads it
-assert set(tables["items"]) == {"100", "101", "102", "105"} and tables["items"]["101"] == ["Leather Hat", 2, 5, 1, "leather"]
+assert set(tables["items"]) == {"100", "101", "102", "103", "105"} and tables["items"]["103"] == [None, None, None, 1, "cloth"] and tables["items"]["101"] == ["Leather Hat", 2, 5, 1, "leather"]
 assert tables["vendors"] == {"2": [[7, "Elwynn Forest"]]}
 
 TIP = '<div class="whtt-extra whtt-droppedby">Dropped by: Kam&#39;s Foe</div><div class="whtt-extra whtt-dropchance">Drop Chance: 2.5%</div>'
@@ -52,7 +52,7 @@ assert drop_of(TIP) == ["Kam's Foe", 2.5] and drop_of("") is None
 WOW = {"100": {"i": "hat", "h": TIP}, "102": None}
 # The game lists look 50 (head), 99 (unknown to the tables) and 60; look 80 isn't in its list but is collected
 SAVED = {"t": 5, "n": 3, "owned": pack([2, 5, 999]), "build": "1", "list": [{"cat": 1, "ids": pack([50, 99])}, {"cat": 14, "ids": pack([60])}]}
-page, npcs = build(SAVED, tables, WOW, {"7": "Bob"})
+page, npcs, wanted = build(SAVED, tables, WOW, {"7": "Bob"})
 rows = {(r[1], r[0]): r for r in page["looks"]}
 assert set(rows) == {(1, 50), (1, 99), (14, 60), (1, 80)} and npcs == [7], rows
 hat = rows[1, 50]
@@ -60,8 +60,14 @@ assert hat[2] == 1 and [i[0] for i in hat[3]] == [101, 100], hat  # any one sour
 assert hat[3][0][5:] == ["leather", "vendor", 1, 0, [["Bob", "Elwynn Forest"]]] and hat[3][1][6:9] == ["drop", 0, ["Kam's Foe", 2.5]], hat
 assert rows[1, 99][2:] == [0, []] and rows[14, 60][3][0][6] is None and rows[1, 80][2] == 1
 assert (page["sources"], page["unknown"], page["read"]) == (3, 1, 5), page
+# An item without a public name: named by Wowhead; left out when Wowhead doesn't know it either, unless it's collected
+assert wanted == {100, 101, 102, 105}, wanted
+more = {**SAVED, "list": [{"cat": 1, "ids": pack([70])}]}
+one = lambda s, w: next(r for r in build(s, tables, w, {})[0]["looks"] if r[0] == 70)  # noqa: E731
+assert one(more, {})[3] == [] and one({**more, "owned": pack([4])}, {})[3][0][1] == "Item 103"
+assert one(more, {"103": {"n": "New Hat", "q": 3, "i": "x", "h": "Requires Level 58"}})[3][0][1:5] == ["New Hat", 3, 58, "x"]
 # No looks uploaded yet: every look with a named item, none collected
-page, _ = build(None, tables, {}, {})
+page, _, _ = build(None, tables, {}, {})
 assert sorted((r[0], r[2]) for r in page["looks"]) == [(50, 0), (60, 0), (80, 0)] and page["read"] == 0, page
 
 # The table is cut out of a save file as the game writes it, wherever it stands

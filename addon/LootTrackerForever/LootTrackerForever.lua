@@ -4,7 +4,7 @@
 -- DRAFT: replayed against real LootProbe data, but this addon itself hasn't run in game yet (TODO 4.7).
 
 local ADDON = "LootTrackerForever"
-local VERSION = "0.8.0"
+local VERSION = "0.8.1"
 
 local issecret = issecretvalue or function() return false end
 
@@ -622,9 +622,10 @@ local function saveList(lists)
 	if #rows > 0 then db.looks.build, db.looks.list = build, rows end
 end
 
-local function readCategory(cat, spot)
+-- No second argument (the slot being dressed): the game takes none, and then lists the whole category
+local function readCategory(cat)
 	local set = {}
-	local looks = call(C_TransmogCollection.GetCategoryAppearances, cat, spot)
+	local looks = call(C_TransmogCollection.GetCategoryAppearances, cat)
 	if type(looks) ~= "table" then return set end
 	for _, look in ipairs(looks) do
 		local id = type(look) == "table" and number(look.visualID)
@@ -642,8 +643,6 @@ local function scanLooks()
 	if looksBusy then return end
 	looksBusy, looksChanged = true, {}
 	local has, owned, lists, nextId, cat = C_TransmogCollection.PlayerHasTransmogItemModifiedAppearance, {}, {}, 1, 1
-	-- The game wants to know which slot is being dressed; the category decides what it lists
-	local spot = TransmogUtil and call(TransmogUtil.GetTransmogLocation, "HEADSLOT", 0, 0)
 	-- true = finished
 	local function step()
 		if nextId <= LOOK_MAX then
@@ -652,8 +651,8 @@ local function scanLooks()
 			end
 			nextId = nextId + LOOK_STEP
 			return false
-		elseif spot and cat <= TRANSMOG_CATEGORIES then
-			lists[cat] = readCategory(cat, spot)
+		elseif cat <= TRANSMOG_CATEGORIES then
+			lists[cat] = readCategory(cat)
 			cat = cat + 1
 			return false
 		end

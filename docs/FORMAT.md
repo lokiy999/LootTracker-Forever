@@ -97,7 +97,8 @@ looks = {
   never in combat. 10 s after login, and after TRANSMOG_COLLECTION_UPDATED at most every 5 minutes. A look learned or
   lost in between is saved within seconds (TRANSMOG_COLLECTION_SOURCE_ADDED / _REMOVED). A scan that isn't finished, or
   finds nothing, saves nothing.
-- **list**: `GetCategoryAppearances` leaves out what the character's class can't use (4,196 looks on the Priest, 4,463 on
+- **list** (0.8.1): `GetCategoryAppearances(category)`, without the slot being dressed: with none the game lists the whole
+  category. It leaves out what the character's class can't use (4,196 looks on the Priest, 4,463 on
   the Paladin), so the lists of all characters are added up. A new game build starts it again.
 - Categories are those of the snapshot's `transmog`: 1 Head to 27 Crossbows (Enum.TransmogCollectionType).
 
