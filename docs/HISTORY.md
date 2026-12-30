@@ -673,3 +673,16 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - "What became of it" says "no record" for anything but a disenchant: the addon doesn't record vendoring, mailing or selling, and
   TSM's sales can't be tied to one drop.
 - Test: `server/test_build_db.py`. Mob counts compared with `loot.json` for every item: the same but for those six.
+
+## 2026-12-30: Impossible disenchant items ignored, a corpse counts an item once
+- Found by the /db build, approved by Lokiy. The addon took the last bag item clicked before a disenchant *finished* for
+  the one that went in, so a click during the cast put the wrong item in (Linen Cloth). The 2026-12-30 entry's "exact"
+  was wrong. The addon side is fixed in 0.7.3; this corrects the data already uploaded (the uploads stay as they are).
+- `server/build_site.py` `drop_wrong_disenchants`, at the end of `events()` so /db gets it too: the item becomes "not
+  recorded" when it's grey or white, when its Wowhead tooltip has no equipment slot, or when the materials don't fit its
+  quality (dust / essence from a blue or epic, a Nexus Crystal from a green). Unknown quality or tooltip: kept. A wrong
+  item that could have been disenchanted, with fitting materials, can't be told apart. Live data: 25 of 343 cleared,
+  9 "disenchanted into" labels gone (187 -> 178).
+- Mob drops count once per corpse (`times`): a boss dropping two of an item passed 100% (5 mob / item pairs, now 0).
+  `count` still has every one.
+- New `server/test_disenchants.py`. `test_flow.py`: Hogger's cloth is 7 drops from 7 corpses (one was looted twice), not 8.

@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from luadata import Parser, as_list  # noqa: E402
 from validate import character  # noqa: E402
 import item_quality  # noqa: E402
+import item_stats  # noqa: E402
 
 DATA = sys.argv[1] if len(sys.argv) > 1 else "/home/lokiy/forever-data"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "/var/www/forever/loot.json"
@@ -40,6 +41,11 @@ GOT_MATCH = 5  # the same loot chat line seen by two uploaders in a group: this 
 RECENT_GREENS = 300  # the Overview's recent drops: every blue and better, and this many of the newest greens
 # Qualities of items the uploads don't say (seen only in other players' loot lines): item_quality.py's cache
 QUALITY = {}
+# What a disenchant can give tells what can't have gone in: only green gear gives dust and essences, never a crystal.
+# (Malleable Essence of Nature, 274030, is Forever's own and comes from epics.)
+GREEN_ONLY = {10940, 11083, 11137, 11176, 16204,  # Strange, Soul, Vision, Dream, Illusion Dust
+              10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203}  # Magic ... Eternal Essence
+CRYSTAL = 20725
 # Battlegrounds by instance ID: Alterac Valley, Warsong Gulch, Arathi Basin. Left out of the site (Lokiy, 2026-11-22:
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
@@ -77,6 +83,40 @@ def char_info(db, guid):
     return {k: c[k] for k in ("class", "faction") if isinstance(c.get(k), str)}
 
 
+def load_json(name):
+    """A cache in the data folder; {} when there is none yet."""
+    try:
+        with open(os.path.join(DATA, name), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+
+def drop_wrong_disenchants(evs):
+    """Addons before 0.7.3 took the last bag item clicked before a disenchant finished for the one that went in, which a
+    click during the cast made wrong (Linen Cloth). An item that can't have been disenchanted becomes "not recorded":
+    grey or white, no equipment slot in its Wowhead tooltip, or materials its quality never gives. What isn't known
+    (quality, tooltip) doesn't count against it. The uploads themselves stay as they are."""
+    des = [e for e in evs if e["type"] == "loot" and e.get("skill") == DISENCHANT and e.get("from")]
+    if not des:
+        return
+    quality = {i: v[1] for i, v in ((int(k), v) for k, v in load_json("item-names.json").items()) if v and v[1] is not None}
+    quality.update((i, q) for i, q in item_quality.load(os.path.join(DATA, "quality.json")).items() if q is not None)
+    for e in evs:
+        if e["type"] == "loot":
+            quality.update((i["id"], i["q"]) for i in as_list(e.get("items")) if i.get("q") is not None)
+    details = load_json("wowhead-details.json").get("item", {})
+    gear = {}
+    for e in des:
+        iid = e["from"]
+        if iid not in gear:
+            lns = item_stats.lines((details.get(str(iid)) or {}).get("h"))
+            gear[iid] = not lns or bool(item_stats.slot_of(lns))
+        q, gave = quality.get(iid), {i["id"] for i in as_list(e.get("items"))}
+        if not gear[iid] or q is not None and (q < 2 or q > 2 and gave & GREEN_ONLY or q == 2 and CRYSTAL in gave):
+            del e["from"]
+
+
 def events(info=None):
     """{id: event} over all approved uploads, each with its uploader. Fills info with each uploader's class / faction."""
     out = {}
@@ -110,7 +150,9 @@ def events(info=None):
                 e.pop(f, None)
     # Our addon and Wowhead's see the same corpses: for a character's day, the addon's record wins
     days = {(e["uploader"], e["t"] // 86400) for e in out.values() if not e["wowhead"] and e["type"] == "loot"}
-    return {k: e for k, e in out.items() if not (e["wowhead"] and (e["uploader"], e["t"] // 86400) in days)}
+    out = {k: e for k, e in out.items() if not (e["wowhead"] and (e["uploader"], e["t"] // 86400) in days)}
+    drop_wrong_disenchants(out.values())
+    return out
 
 
 def is_empty_kill(e):
@@ -466,7 +508,7 @@ def build(evs, info=None):
     # A corpse looted with no kill record (someone else's killing blow, or none) is a kill for its looter too, in the
     # open world (Lokiy, 2026-11-29); in dungeons every kill is already in the player's count, hidden
     killed = {(e["npc"], e.get("g")) for e in evs if e["type"] == "kill" and e.get("npc")}
-    counted = set()
+    counted, dropped = set(), set()
     for e in evs:
         p = players.setdefault(e["uploader"], {"name": e["uploader"], **info.get(e["uploader"], {}), "kills": 0,
                                                "corpses": 0, "copper": 0, "gathers": 0, "crafts": 0,
@@ -576,9 +618,11 @@ def build(evs, info=None):
                 d["npc"] = d["npc"] or e.get("npc")
             if m:
                 d = m["drops"].setdefault(iid, {"id": iid, "q": it.get("q"), "times": 0, "count": 0})
-                d["times"] += 1
                 d["count"] += n
-                i["mobs"][e["npc"]] = i["mobs"].get(e["npc"], 0) + 1
+                if (key, iid) not in dropped:  # two of an item on one corpse: one kill that dropped it, or it passes 100%
+                    dropped.add((key, iid))
+                    d["times"] += 1
+                    i["mobs"][e["npc"]] = i["mobs"].get(e["npc"], 0) + 1
     # Every kill seen, each corpse once (Lokiy, 2026-11-22): also group kills nobody in the uploads looted, and mobs that
     # never drop anything. Rates stay per "kills" (looted corpses + solo kills that left nothing); hidden dungeon kills
     # have no mob, so they stay out of this too.

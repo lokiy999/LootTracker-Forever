@@ -298,7 +298,8 @@ def main():
         with open(out, encoding="utf-8") as f:
             hog = json.load(f)["mobs"][0]
         assert (hog["corpses"], hog["kills"]) == (7, 11), hog
-        assert next(x for x in hog["drops"] if x["id"] == 2589)["times"] == 8, hog
+        # every one of the 7 corpses had cloth; the one looted twice counts once as a drop, with both amounts
+        assert [(x["times"], x["count"]) for x in hog["drops"] if x["id"] == 2589] == [(7, 12)], hog
         assert d["bosses"][0]["kills"] == 3 and d["bosses"][0]["wipes"] == 3 and d["bosses"][0]["bestSecs"] == 95
         assert all(not z["instance"] for z in d["zones"]), d["zones"]
         fish = next(g for g in d["gathering"] if g["skill"] == "Fishing")
