@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Item database · WoW Forever</title>
+<meta name="description" content="Every item seen in the loot uploads on WoW Forever: where it dropped, how often, who got it and what became of it.">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/shared/site.css">
+<link rel="stylesheet" href="/db/db.css">
+</head>
+<body>
+<script src="/shared/site.js"></script>
+<main>
+  <section class="intro"><h1>Item database</h1>
+    <p class="muted">Every item seen in the loot uploads: where it dropped, how often, and what became of it. The address keeps your filters, so you can share a search. <span id="updated"></span></p></section>
+  <form id="filters" class="card filters loading" autocomplete="off">
+    <label class="f-name">Name or source<input name="q" type="search" placeholder="Item name, ID, or where it drops (mob, chest, zone)"></label>
+    <fieldset class="f-quality"><legend>Quality</legend><div id="qualities" class="chips"></div></fieldset>
+    <label>Type<select name="type"></select></label>
+    <label>Subtype<select name="sec"></select></label>
+    <label>Slot<select name="slot"></select></label>
+    <label>Usable by<select name="cls"></select></label>
+    <label>Seen in<select name="place"></select></label>
+    <label>Came from<select name="kind"></select></label>
+    <label>What became of it<select name="fate"><option value="">Any</option><option value="de">Disenchanted</option><option value="mine">Received by the uploaders</option><option value="made">Crafted</option></select></label>
+    <label>Binds<select name="bind"></select></label>
+    <label>Required level<span class="range"><input name="lmin" type="number" min="0" max="60" placeholder="min" aria-label="Minimum required level"><span class="muted">-</span><input name="lmax" type="number" min="0" max="60" placeholder="max" aria-label="Maximum required level"></span></label>
+    <label>Item level<span class="range"><input name="imin" type="number" min="0" max="100" placeholder="min" aria-label="Minimum item level"><span class="muted">-</span><input name="imax" type="number" min="0" max="100" placeholder="max" aria-label="Maximum item level"></span></label>
+    <fieldset class="f-stats"><legend>Stats (the item has the stat, at least the value)</legend><div id="stat-rows"></div>
+      <div class="f-actions"><button type="button" id="add-stat">+ Add stat filter</button><button type="button" id="reset">Reset all</button></div></fieldset>
+  </form>
+  <div id="results-top" class="results-head"><strong id="count" role="status">Loading…</strong><div class="pager"></div></div>
+  <div class="table-wrap"><table id="results-table" class="results"></table></div>
+  <div class="results-foot"><div class="pager"></div></div>
+  <p class="muted small">Seen = times an item dropped, was gathered, or was looted by someone in the group. A drop like 3 / 40 means 3 of 40 looted corpses or opened objects had it. These are a few players' own uploads, a small sample: low counts mean little.</p>
+</main>
+<footer>Item details from <a href="https://www.wowhead.com/forever">Wowhead Forever</a>. Not affiliated with Blizzard.</footer>
+<script>const whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };</script>
+<script src="https://wow.zamimg.com/js/tooltips.js" async></script>
+<script src="/db/db.js"></script>
+</body>
+</html>

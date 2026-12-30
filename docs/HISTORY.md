@@ -648,3 +648,28 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - The cost: run values and item prices take one click per visit, also while the browser still has the password.
 - Tested against a local stand-in with a remembered sign-in: the old loot page asked for private data on opening, the
   three new pages didn't, and Sign in / "show" still loaded everything.
+
+## 2026-12-30: Item database (/db/)
+- Lokiy asked for a personal item database: everything seen in the uploads, built like the Vanilla+ database (db.lokiy.dev) with
+  its weak points fixed. The page's layout and filters follow it; no Vanilla+ data is used.
+- **The list, `site/db/`:** every item seen, also what only group members got. Filters for quality, type, slot, class, place,
+  source, level, item level, binding, stats and what became of it; sortable; the address keeps the search. The name box also
+  finds mobs, chests and zones, matches every word in any order and ignores apostrophes.
+- **Item pages, `site/item/`:** the item's tooltip and a "Seen in the uploads" card (how often, first and last, who got it,
+  disenchanted into what); "Seen dropping" lists the latest 60 records of every quality. Prices and sales moved to the bottom, still
+  loaded by their Sign in button only. Menu: "Database".
+- **`server/build_db.py`** uses `build_site.py`'s events, dungeon parts and disenchant links without changing it. A loot chat line
+  within 10 s before to 180 s after a loot window with that item is the same drop; a line without one is "Group loot" (someone else
+  opened the corpse, or the source wasn't recorded).
+  - Two of an item on one corpse count as one corpse in its chance. `loot.json` counts them twice there, so six mob / item
+    counts differ from the loot page, which shows a few above 100%.
+  - The addon's `from` of a disenchant is sometimes wrong (Linen Cloth "disenchanted" three times). Items that can't be
+    disenchanted are left out here; the loot page still lists them.
+  - Parsed uploads are kept in `~/forever-data/db-parsed/`: reading them takes about a minute, the rest a few seconds.
+  - The output is staged and copied over with rsync, only changed files. Not `-a`: that gives unchanged files a new time, and
+    browsers would fetch them again.
+- **`server/wowhead_details.py`:** tooltips of 3,249 items and names of about 1,600 mobs and objects, looked up once at Wowhead
+  with a pause, kept in `~/forever-data/wowhead-details.json`; after that only new ones.
+- "What became of it" says "no record" for anything but a disenchant: the addon doesn't record vendoring, mailing or selling, and
+  TSM's sales can't be tied to one drop.
+- Test: `server/test_build_db.py`. Mob counts compared with `loot.json` for every item: the same but for those six.

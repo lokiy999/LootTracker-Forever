@@ -46,6 +46,14 @@
   footer { color: var(--faint); font-size: .85rem; margin-top: 26px; text-align: center; }
   .q0 { color: var(--q0); } .q1 { color: var(--q1); } .q2 { color: var(--q2); }
   .q3 { color: var(--q3); } .q4 { color: var(--q4); } .q5 { color: var(--q5); }
+  /* the item database's part: tooltip and record side by side, as on /db/'s model */
+  .dbitem { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 16px; }
+  .dbitem .card { padding: 14px 16px; } .dbitem h2 { margin: 0 0 8px; }
+  .tip { background: #070c21; border: 1px solid #8d8d8d; border-radius: 4px; padding: 8px 10px; font-size: .84rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .tip b { font-size: .96rem; font-weight: 500; } .tip .green { color: var(--q2); } .tip .grey { color: var(--q0); } .tip .gold { color: #ffd100; }
+  .facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: .92rem; }
+  .facts dt { color: var(--muted); } .facts dd { margin: 0; }
+  @media (max-width: 700px) { .dbitem { grid-template-columns: 1fr; } }
   @media (max-width: 600px) { .wrap { padding: 0 8px 40px; } th, td { padding: 6px 7px; font-size: .84rem; } .g { font-size: .8rem; } }
 </style>
 </head>
@@ -64,6 +72,7 @@
 const WOWHEAD = "https://www.wowhead.com/forever", esc = Site.esc, view = document.getElementById("view");
 const ROWS = 15;  // rows of a list before "Show all"
 const L = { data: null }, D = { data: null }, C = { data: null }, T = { data: null, loading: false, error: null };
+const DB = {};  // the item database's files that are in: number -> {item id: details} (server/build_db.py)
 const failed = [], openLists = new Set();
 let id = 0;
 
@@ -84,6 +93,7 @@ const CLASS = { WARRIOR: "#c69b6d", PALADIN: "#f48cba", HUNTER: "#aad372", ROGUE
 const PLACES = { bag: "in bags", bank: "in the bank", mail: "in the mail", auction: "on the AH", worn: "worn" };
 const chars = () => [...(D.data?.characters || []), ...(D.data?.addon?.characters || []), ...(L.data?.players || [])];
 const who = (n) => { const c = chars().find((x) => first(x.name) === first(n)); return `<span style="color:${CLASS[c?.class] || "inherit"}">${esc(first(n))}</span>`; };
+const person = (n) => { const c = chars().find((x) => first(x.name) === n); return `<span style="color:${CLASS[c?.class] || "inherit"}">${esc(n)}</span>`; };  // the whole name: others have two
 const npc = (m) => `<a href="${WOWHEAD}/npc=${m.id}"${m.name ? ' data-wh-rename-link="false"' : ""}>${esc(m.name || `NPC ${m.id}`)}</a>`;
 const place = (n, inst) => inst ? `<a href="/#instances:${encodeURIComponent(n)}">${esc(n)}</a>` : esc(n);
 const recipe = (r) => `<a href="/crafting/#recipe-${r.spell}" data-wowhead="spell=${r.spell}&amp;domain=forever" data-wh-rename-link="false" data-wh-icon-size="none">${esc(r.name)}</a>`;
@@ -105,6 +115,23 @@ function table(key, title, head, rows, note = "") {
     ${rows.length > ROWS ? `<button class="more" data-list="${key}">${all ? "Show fewer" : `Show all ${rows.length}`}</button>` : ""}${note ? `<p class="note">${note}</p>` : ""}`;
 }
 
+// ---- the item database (/db/): the tooltip, how often it was seen, who got it and what became of it
+const dbItem = () => DB[id % 64]?.[id];
+const lineClass = (l) => /^(Use|Equip|Chance on hit|Set|\(\d+\) Set):|^</.test(l) ? "green" : /^(Requires|Classes|Races|Durability|Sell Price)/.test(l) ? "grey" : /^"|^Item Level/.test(l) ? "gold" : "";
+const date = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const times = (n) => n === 1 ? "once" : `${n.toLocaleString("en")} times`;
+function record() {
+  const d = dbItem(); if (!d) return "";
+  const tip = d.lines.length ? `<div class="tip"><b class="q${Site.quality(id) ?? 1}">${esc(Site.name(id) || `Item ${id}`)}</b>${d.lines.map((l) => `<div class="${lineClass(l)}">${esc(l)}</div>`).join("")}</div>` : "";
+  const got = d.got.slice(0, 8).map(([n, k]) => `${person(n)}${k > 1 ? ` <span class="small">×${k}</span>` : ""}`).join(", "), more = d.people - Math.min(8, d.got.length);
+  const became = [d.de ? `disenchanted ${times(d.de)}${d.gave.length ? `, into ${d.gave.map(([i, n]) => `${n} ${Site.link(i)}`).join(", ")}` : ""}` : ""].filter(Boolean);
+  const facts = [["Seen", d.seen ? times(d.seen) : ""], [d.first === d.last ? "When" : "First and last", d.first ? (d.first === d.last ? date(d.first) : `${date(d.first)} – ${date(d.last)}`) : ""],
+    ["Who got it", got + (more > 0 ? ` and ${more.toLocaleString("en")} more` : "")], ["Crafted", d.made ? `${d.made.toLocaleString("en")} by ${d.makers.map(who).join(", ")}` : ""],
+    ["What became of it", became.length ? became.join("; ") : d.mine ? '<span class="small">no record: only disenchanting is recorded here, your sales are below</span>' : ""]];
+  return `<div class="dbitem">${tip}<div class="card"><h2>Seen in the uploads</h2><dl class="facts">${facts.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <p class="note" style="margin:10px 0 0">A few players' own uploads: a small sample, so low counts mean little.</p></div></div>`;
+}
+
 function drops() {
   const it = (L.data?.items || []).find((i) => i.id === id), sure = (m) => m.kills >= 10;
   // best chance first, but mobs looted fewer than 10 times come after: 1 out of 1 says nothing
@@ -122,14 +149,17 @@ function drops() {
     .sort((a, b) => b[3] - a[3]);
   const de = (L.data?.gathering || []).flatMap((g) => g.skill === "Disenchanting" ? (g.from || []).filter((f) => f.id === id) : [])
     .flatMap((f) => f.got.map((i) => [Site.link(i.id, { q: i.q }), i.count, f.times]));
-  const recent = (L.data?.recent || []).filter((r) => r.id === id).map((r) => [who(r.who) + (r.count > 1 ? ` <span class="small">×${r.count}</span>` : ""),
+  const seen = dbItem()?.recs.map(([t, n, kind, sid, name, where, inst, count, into]) => [(n ? person(n) : '<span class="small">not recorded</span>') + (count > 1 ? ` <span class="small">×${count}</span>` : "")
+      + (into ? `<br><span class="small">disenchanted into ${into.map((i) => `${i.count} ${Site.link(i.id)}`).join(", ")}</span>` : ""),
+    [kind === "Mob" ? npc({ id: sid, name }) : kind === "Chest or object" ? esc(name || "object") : kind === "Group loot" || kind === "Other loot" ? "" : esc(kind), where ? place(where, inst) : ""].filter(Boolean).join(" · "), when(t)]);
+  const recent = seen || (L.data?.recent || []).filter((r) => r.id === id).map((r) => [who(r.who) + (r.count > 1 ? ` <span class="small">×${r.count}</span>` : ""),
     [r.npc ? npc({ id: r.npc, name: r.npcName }) : "", r.place ? place(r.place, r.inst) : ""].filter(Boolean).join(" · "), when(r.t)]);
   return table("mobs", "Dropped by", ["Mob", ["Dropped"], ["Chance"]], mobs.map((m) => [npc(m), `${m.times} / ${m.kills}`, pct(m.times, m.kills)]),
       "Out of the corpses looted in players' uploads. Mobs looted fewer than 10 times come last: low counts mean little.")
     + table("inst", "In instances", ["Instance", ["Looted"], ["Runs"], ["Per run"]], inst)
     + table("other", "Gathered from", ["Skill", "From", ["Times"], ["Chance"], ["Total"]], other)
     + table("de", "Disenchants into", ["Gives", ["Total"], ["Disenchanted"]], de)
-    + table("recent", "Seen dropping", ["Who", "Where", ["When"]], recent);
+    + table("recent", "Seen dropping", ["Who", "Where", ["When"]], recent, seen && dbItem().seen > seen.length ? `The latest ${seen.length} of ${dbItem().seen.toLocaleString("en")}.` : "");
 }
 
 function recipes() {
@@ -182,9 +212,9 @@ function render() {
   document.getElementById("sub").innerHTML = [`<a href="${WOWHEAD}/item=${id}" data-wh-rename-link="false">Wowhead</a>`, vendor ? `vendors sell it for ${fmt(vendor)}` : "", Site.sell(id) ? `vendors pay ${fmt(Site.sell(id))}` : "",
     avg ? `Wowhead's average AH price ${fmt(avg)}` : ""].filter(Boolean).join(" · ");
   if (!L.data && !C.data && !D.data && failed.length < 3) return;  // nothing in yet
-  const open = drops() + recipes() + holders();
+  const open = record() + drops() + recipes() + holders();
   view.innerHTML = (failed.length ? `<p class="note err">Couldn't load ${failed.join(", ")}. Reload the page to try again.</p>` : "")
-    + trade() + (open || '<div class="card empty" style="margin-top:16px">Not seen in any loot upload, and no known recipe uses or makes it.</div>');
+    + (open || '<div class="card empty" style="margin-top:16px">Not seen in any loot upload, and no known recipe uses or makes it.</div>') + trade();
   window.$WowheadPower?.refreshLinks?.();
 }
 
@@ -200,13 +230,18 @@ view.addEventListener("click", (e) => {
   if (b.dataset.act === "signin") signIn();
   else if (b.dataset.list) { openLists.has(b.dataset.list) ? openLists.delete(b.dataset.list) : openLists.add(b.dataset.list); render(); }
 });
+async function loadDb() {
+  const n = id % 64; if (!id || DB[n]) return;
+  try { const r = await fetch(`/db/data/item/${n}.json`, { cache: "no-cache" }); DB[n] = r.ok ? await r.json() : {}; } catch { return; }  // without it the page is as before
+  if (id % 64 === n) render();
+}
 function pick() { id = +(/^#(\d+)$/.exec(location.hash)?.[1] || 0); openLists.clear(); }
-window.addEventListener("hashchange", () => { pick(); render(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { pick(); render(); loadDb(); window.scrollTo(0, 0); });
 
 pick(); render();
 const get = (url, into, what) => fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then((d) => { into.data = d; }).catch(() => { failed.push(what); });
-Promise.all([Site.ready, get("/loot.json", L, "the loot data"), get("/craft/api/catalog", C, "the recipes"), get("/collection/data.json", D, "the characters")]).then(render);
+Promise.all([Site.ready, get("/loot.json", L, "the loot data"), get("/craft/api/catalog", C, "the recipes"), get("/collection/data.json", D, "the characters"), loadDb()]).then(render);
 // Prices and sales load from their Sign in button only: loading them here made the browser ask for the password
 </script>
 </body>

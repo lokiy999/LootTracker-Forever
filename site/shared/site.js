@@ -2,7 +2,7 @@
 // Load it as the first script in <body>. Names: /items.json (server/item_index.py).
 "use strict";
 const Site = (() => {
-  const PAGES = [["/", "Loot"], ["/crafting/", "Crafting & collection"], ["/upload/", "Upload"]];
+  const PAGES = [["/", "Loot"], ["/db/", "Database"], ["/crafting/", "Crafting & collection"], ["/upload/", "Upload"]];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let items = {}, list = null;
   // Resolves when the names are in; never fails: without them links show "item 123" until Wowhead's script fills them in
