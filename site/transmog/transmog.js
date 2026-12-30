@@ -1,7 +1,8 @@
 // The transmog page: every look, filtered in the browser. The filters live in the address, so a view can be linked.
-// Data: /transmog/data.json (server/build_transmog.py): looks = [look ID, category, collected, [items], side], an item =
-// [ID, name, quality, required level, icon, armour type, source, collected, [mob, chance] or 0, [[vendor, zone], ...], side].
+// Data: /transmog/data.json (server/build_transmog.py): looks = [look ID, category, collected, [items], side, classes], an item =
+// [ID, name, quality, required level, icon, armour type, source, collected, [mob, chance] or 0, [[vendor, zone], ...], side, classes].
 // Side: 1 Alliance, 2 Horde, 3 both; an item's is 0 when no source is known.
+// Classes: the bits of CLASSES that can get it, 0 = every class.
 "use strict";
 (() => {
   const FROM = { drop: "Drop", quest: "Quest", vendor: "Vendor", crafted: "Crafted", achievement: "Achievement" };
@@ -9,6 +10,8 @@
   const SHOWS = { all: "All", have: "Have", missing: "Missing", unknown: "Missing, no known source" };
   const SIDES = { horde: ["Horde", 2], alliance: ["Alliance", 1], both: ["Both", 3] };  // Lokiy's characters are Horde
   const ONLY = { horde: ["Horde only", 2], alliance: ["Alliance only", 1], both: ["Both sides", 3] };
+  const CLASSES = [["Druid", 1024, "#ff7c0a"], ["Hunter", 4, "#aad372"], ["Mage", 128, "#3fc7eb"], ["Paladin", 2, "#f48cba"], ["Priest", 16, "#ffffff"],
+    ["Rogue", 8, "#fff468"], ["Shaman", 64, "#4da3ff"], ["Warlock", 256, "#a3a4f5"], ["Warrior", 1, "#c69b6d"]];
   const FIELDS = ["cat", "armor", "from", "only", "lmax"], PER_PAGE = 60;
   const $ = (id) => document.getElementById(id), esc = Site.esc, form = $("filters"), num = (n) => n.toLocaleString("en");
   let D = null, looks = [], rows = [], pageNo = 0, timer = 0;
@@ -17,6 +20,13 @@
   const icon = (n) => `https://wow.zamimg.com/images/wow/icons/medium/${encodeURIComponent(n || "inv_misc_questionmark")}.jpg`;
   const plain = (s) => String(s ?? "").toLowerCase().replace(/['’`]/g, "");
   const show = () => form.querySelector("[name=show]:checked")?.value || "all";
+  // Limited to some classes: the few that can, or the few that can't
+  const names = (bits) => CLASSES.filter(([, bit]) => bits & bit).map(([n]) => n);
+  function forClass(bits) {
+    if (!bits) return "";
+    const can = names(bits), not = names(~bits);
+    return `<span class="only"${can.length === 1 ? ` style="color:${CLASSES.find(([n]) => n === can[0])[2]}"` : ""}>${can.length <= 4 ? `${can.join(", ")} only` : `Not ${not.join(", ")}`}</span>`;
+  }
   const side = () => document.querySelector("[name=side]:checked")?.value || "horde";
   const only = (s) => s === 1 || s === 2 ? `<span class="only side-${s === 1 ? "a" : "h"}">${s === 1 ? "Alliance" : "Horde"} only</span>` : "";
 
@@ -30,6 +40,8 @@
     if (i.level) out.push(`level ${i.level}`);
     return out.join(" · ");
   }
+
+  const marks = (i) => only(i.side) + forClass(i.cls);  // each item its own: another item of the look can be open to more
 
   function readState() {
     const p = new URLSearchParams(location.search), s = SHOWS[p.get("show")] ? p.get("show") : "all";
@@ -75,9 +87,9 @@
       const s = listSide(), [first, ...rest] = [...l.items].sort((a, b) => !(a.side & s) - !(b.side & s));
       return `<li class="look${l.have ? " have" : ""}"><img src="${icon(first?.icon)}" alt="" loading="lazy" width="36" height="36"><div>
         <div class="top"><span>${first ? link(first) : `<span class="muted">Look ${l.id}, no item known</span>`}</span><span class="badge">${l.have ? "✓ Have" : "Missing"}</span></div>
-        <div class="where">${only(l.side)}${esc(D.cats[l.cat - 1])}${first?.armor ? `, ${first.armor}` : ""} · ${first ? where(first) : "No known source"}</div>
+        <div class="where">${first ? marks(first) : ""}${esc(D.cats[l.cat - 1])}${first?.armor ? `, ${first.armor}` : ""} · ${first ? where(first) : "No known source"}</div>
         ${rest.length ? `<details><summary>${rest.length} more item${rest.length === 1 ? "" : "s"} with this look</summary><ul>${rest.map((i) =>
-          `<li>${link(i)}${i.have ? ' <span class="tick">✓</span>' : ""}<div class="where">${l.side === i.side ? "" : only(i.side)}${where(i)}</div></li>`).join("")}</ul></details>` : ""}</div></li>`;
+          `<li>${link(i)}${i.have ? ' <span class="tick">✓</span>' : ""}<div class="where">${marks(i)}${where(i)}</div></li>`).join("")}</ul></details>` : ""}</div></li>`;
     }).join("") || '<li class="muted">No looks match these filters.</li>';
     for (const el of document.querySelectorAll(".pager")) el.innerHTML = pages < 2 ? "" : `<button type="button" data-page="${pageNo - 1}"${pageNo ? "" : " disabled"}>&larr; Prev</button>
       <span class="muted">Page ${pageNo + 1} of ${pages}</span><button type="button" data-page="${pageNo + 1}"${pageNo < pages - 1 ? "" : " disabled"}>Next &rarr;</button>`;
@@ -116,9 +128,9 @@
 
   fetch("/transmog/data.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => Site.ready.then(() => d)).then((d) => {
     D = d;
-    looks = d.looks.map(([id, cat, have, items, who]) => {
-      items = items.map(([iid, name, q, level, ic, armor, from, got, drop, vendors, s]) => ({ id: iid, name, q, level, icon: ic, armor, from, have: got, drop, vendors, side: s }));
-      return { id, cat, have: !!have, items, side: who, state: have ? "have" : items.some((i) => i.from) ? "missing" : "unknown",
+    looks = d.looks.map(([id, cat, have, items, who, cls]) => {
+      items = items.map(([iid, name, q, level, ic, armor, from, got, drop, vendors, s, c]) => ({ id: iid, name, q, level, icon: ic, armor, from, have: got, drop, vendors, side: s, cls: c }));
+      return { id, cat, have: !!have, items, side: who, cls, state: have ? "have" : items.some((i) => i.from) ? "missing" : "unknown",
         find: plain(items.map((i) => [i.name, i.drop ? i.drop[0] : "", ...i.vendors.flat()].join(" ")).join(" | ")) };
     });
     // Looks with an item first, by the level it needs

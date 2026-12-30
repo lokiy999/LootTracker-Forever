@@ -4,7 +4,7 @@
     python3 build_transmog.py [data dir] [web root] [player]
 
 Reads the player's newest approved upload that has `looks` (addon 0.8.0, docs/FORMAT.md), the game tables
-(transmog_tables.py), the sides of quests and vendors (transmog_sides.py, optional), and Wowhead's tooltips: the item database's (wowhead-details.json, only read) and its own for the
+(transmog_tables.py), the sides and classes of quests and vendors (transmog_sides.py, optional), and Wowhead's tooltips: the item database's (wowhead-details.json, only read) and its own for the
 rest, <data dir>/transmog/wowhead-details.json, which wowhead_details.py fills from the db-wanted.json written there.
 Writes <web root>/transmog/data.json, and total.json for the crafting page's overview, only when they changed. Without `looks` in any upload yet: the tables' looks, none
 collected, and "read" is 0.
@@ -34,6 +34,9 @@ RANKS = re.compile(r"(?:Premier )?(?:((?:Grand |Field )?Marshal|(?:Lieutenant )?
 REPS = re.compile(r">\s*(?:(Theramore Expeditionary Force|The League of Arathor|Stormpike Guard|Silverwing Sentinels|Azeroth Commerce Authority)|"
                   r"(Darkspear Raiders|The Defilers|Frostwolf Clan|Warsong Outriders|Durotar Supply and Logistics))\s*(?:<[^>]*>\s*)*- \w")
 CHANCE = re.compile(r"Drop Chance: ([\d.]+)%")
+CLASSES = {"Warrior": 1, "Paladin": 2, "Hunter": 4, "Rogue": 8, "Priest": 16, "Shaman": 64, "Mage": 128, "Warlock": 256, "Druid": 1024}
+EVERY = sum(CLASSES.values())
+USABLE = re.compile(r">Classes: (.*?)</div>", re.S)
 START = '["looks"] = {'
 
 
@@ -109,6 +112,16 @@ def side_of(item, name, kind, drop, sold, sides, tooltip=""):
     return side
 
 
+def classes_of(item, kind, drop, sold, sides, tooltip):
+    """Which classes can get the item (bits, CLASSES): those that can use it, and for a quest reward those that can do a quest for it"""
+    found = USABLE.search(tooltip or "")
+    mask = sum(CLASSES.get(n.strip(), 0) for n in re.sub(r"<[^>]*>", "", found.group(1)).split(",")) if found else 0
+    mask = mask or EVERY
+    if not drop and not sold and SOURCES.get(kind) in ("quest", None):
+        mask = mask & sides.get("cls", {}).get(str(item), EVERY) or mask
+    return mask
+
+
 def build(saved, tables, wow, npcs, sides=None):
     """saved = the upload's looks or None; wow = {item ID: Wowhead's answer}; npcs = {NPC ID: name}; sides = transmog_sides.py's"""
     sides = sides or {"quest": {}, "npc": {}, "sold": {}}
@@ -151,13 +164,17 @@ def build(saved, tables, wow, npcs, sides=None):
             where = SOURCES.get(kind) or ("drop" if drop else "vendor" if sold else None)
             out.append([item, name, q, level, w.get("i"), armor, where, int(src in owned), drop or 0,
                         [[npcs.get(str(n)) or f"NPC {n}", zone] for n, zone in sold[:3]],
-                        side_of(item, name, kind, drop, sold, sides, w.get("h"))])
+                        side_of(item, name, kind, drop, sold, sides, w.get("h")),
+                        classes_of(item, kind, drop, sold, sides, w.get("h")) % EVERY])
         # The item shown first: a collected one, then one whose source is known, the easiest to wear
         out.sort(key=lambda i: (-i[7], i[6] is None, not (i[8] or i[9]), i[3], i[0]))
         side = 0
         for i in out:
             side |= i[10]
-        rows.append([look, cat, int(look in have), out, side or 3])
+        cls = 0
+        for i in [i for i in out if i[10]] or out:
+            cls |= i[11] or EVERY
+        rows.append([look, cat, int(look in have), out, side or 3, cls % EVERY])
     return {"read": saved.get("t") or 0, "build": tables["build"], "listBuild": saved.get("build"), "sources": len(owned),
             "unknown": len(owned - {int(k) for k in tables["sources"]}), "cats": CATS, "looks": rows}, sorted(wanted_npcs), wanted_items
 

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Which side (Horde, Alliance) quests, their rewards and vendors belong to, for the transmog page (/transmog/).
+"""Which side (Horde, Alliance) and classes quests, their rewards and vendors belong to, for the transmog page (/transmog/).
 
     python transmog_sides.py <AddOns folder> <output file>
 
 Run it on the PC by hand, after a game update or when these addons have a newer version; the game's public tables don't say it.
-Reads facts from two installed addons, only the side and which quest gives which item:
-    QuestieDB        quests (races, who starts them, rewards), NPCs (friendly to whom), who sells an item
-    Polestar_ItemDB  quests with gear as a reward and their side
+Reads facts from two installed addons, only the side, the classes and which quest gives which item:
+    QuestieDB        quests (races, classes, who starts them, rewards), NPCs (friendly to whom), who sells an item
+    Polestar_ItemDB  quests with gear as a reward, their side and classes
 Copy the output to <data dir>/transmog/sides.json on the server, then run build_transmog.py. Side: 1 Alliance, 2 Horde, 3 both.
     quest  {item ID: side}   rewards: every quest that gives the item, together
     npc    {NPC ID: side}
     sold   {item ID: side}   every vendor of the item, together
+    cls    {item ID: classes}  rewards only some classes can get, every quest together; bits 1 Warrior, 2 Paladin, 4 Hunter,
+                               8 Rogue, 16 Priest, 64 Shaman, 128 Mage, 256 Warlock, 1024 Druid
 """
 import base64
 import json
@@ -19,6 +21,7 @@ import re
 import sys
 
 ALLIANCE, HORDE = 0x10000004D, 0x2000000B2  # the race masks of all races of a side, as the quests have them
+CLASSES = 1503  # every class of the game; the addons also set bits of classes it doesn't have
 FRIENDLY = {b"A": 1, b"H": 2, b"AH": 3}
 
 
@@ -79,12 +82,12 @@ def questie(lines):
 
 
 def polestar(lines):
-    """-> {quest ID: (side, race mask, [item IDs])}"""
+    """-> {quest ID: (side, race mask, class mask, [item IDs])}"""
     out = {}
     for line in lines:
-        m = re.match(r"(\d+)\t\S+ \S+ ([123]) \S+ (\d+) \S+ \S+\|([\d,]*)\|([\d,]*)\|", line)
+        m = re.match(r"(\d+)\t\S+ \S+ ([123]) \S+ (\d+) (\d+) \S+\|([\d,]*)\|([\d,]*)\|", line)
         if m:
-            out[int(m[1])] = int(m[2]), int(m[3]), [int(i) for i in f"{m[4]},{m[5]}".split(",") if i]
+            out[int(m[1])] = int(m[2]), int(m[3]), int(m[4]), [int(i) for i in f"{m[5]},{m[6]}".split(",") if i]
     return out
 
 
@@ -109,21 +112,27 @@ def make(q, pole):
             side |= npc.get(n, 3)
         return side or 3
 
+    def quest_classes(i):
+        a = (field(q["Quest"].get(i, {}).get("S"), 7) or 0) & CLASSES or CLASSES
+        b = (pole[i][2] if i in pole else 0) & CLASSES or CLASSES
+        return a & b or a
+
     gives = {}
-    for i, (_, _, items) in pole.items():
+    for i, (_, _, _, items) in pole.items():
         for item in items:
             gives.setdefault(item, set()).add(i)
     for item, v in q["Item"].items():
         for i in values(v.get("6")):
             gives.setdefault(item, set()).add(i)
-    quest, sold = {}, {}
+    quest, sold, cls = {}, {}, {}
     for item, quests in gives.items():
         for i in quests:
             quest[item] = quest.get(item, 0) | quest_side(i)
+            cls[item] = cls.get(item, 0) | quest_classes(i)
     for item, v in q["Item"].items():
         for n in values(v.get("14")):
             sold[item] = sold.get(item, 0) | npc.get(n, 3)
-    return {"quest": quest, "npc": npc, "sold": sold}
+    return {"quest": quest, "npc": npc, "sold": sold, "cls": {k: v for k, v in cls.items() if v != CLASSES}}
 
 
 def main():

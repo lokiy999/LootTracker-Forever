@@ -9,7 +9,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from build_transmog import build, cut_looks, drop_of, newest_looks, side_of  # noqa: E402
+from build_transmog import build, classes_of, cut_looks, drop_of, newest_looks, side_of  # noqa: E402
 from looks import pack, unpack  # noqa: E402
 from transmog_sides import cbor, make as make_sides, polestar, questie  # noqa: E402
 from transmog_tables import category, make  # noqa: E402
@@ -58,8 +58,8 @@ rows = {(r[1], r[0]): r for r in page["looks"]}
 assert set(rows) == {(1, 50), (1, 99), (14, 60), (1, 80)} and npcs == [7], rows
 hat = rows[1, 50]
 assert hat[2] == 1 and [i[0] for i in hat[3]] == [101, 100], hat  # any one source gives the look; the collected item first
-assert hat[3][0][5:] == ["leather", "vendor", 1, 0, [["Bob", "Elwynn Forest"]], 3] and hat[3][1][6:9] == ["drop", 0, ["Kam's Foe", 2.5]], hat
-assert rows[1, 99][2:] == [0, [], 3] and rows[14, 60][3][0][6] is None and rows[1, 80][2] == 1
+assert hat[3][0][5:] == ["leather", "vendor", 1, 0, [["Bob", "Elwynn Forest"]], 3, 0] and hat[3][1][6:9] == ["drop", 0, ["Kam's Foe", 2.5]], hat
+assert rows[1, 99][2:] == [0, [], 3, 0] and rows[14, 60][3][0][6] is None and rows[1, 80][2] == 1
 assert (page["sources"], page["unknown"], page["read"]) == (3, 1, 5), page
 # An item without a public name: named by Wowhead; left out when Wowhead doesn't know it either, unless it's collected
 assert wanted == {100, 101, 102, 105}, wanted
@@ -74,16 +74,24 @@ assert all(r[0] != 80 for r in build(SAVED, hide, WOW, {})[0]["looks"])
 # started by a Horde NPC, quest 3 only in Polestar
 b64 = lambda *b: __import__("base64").b64encode(bytes(b)).decode()  # noqa: E731
 assert cbor(bytes([0xa2, 0x06, 0x18, 0x4d, 0x0d, 0x41, 0x41]))[0] == {6: 77, 13: b"A"} and cbor(bytes([0x82, 0x20, 0xf6]))[0] == [-1, None]
-QUESTIE = ["## Title: x", "## X-Quest-1-S: " + b64(0xa1, 6, 0x18, 77), "## X-Quest-2-2: " + b64(0x81, 0x81, 9), "## X-Quest-2-26: " + b64(0xf9, 0, 0),
+QUESTIE = ["## Title: x", "## X-Quest-1-S: " + b64(0xa2, 6, 0x18, 77, 7, 0x18, 0x30), "## X-Quest-2-2: " + b64(0x81, 0x81, 9), "## X-Quest-2-26: " + b64(0xf9, 0, 0),
            "## X-Npc-9-S: " + b64(0xa1, 13, 0x41, 0x48), "## X-Npc-7-S: " + b64(0xa1, 13, 0x41, 0x41), "## X-Npc-8-S: " + b64(0xa1, 13, 0x42, 0x41, 0x48),
            "## X-Item-105-6: " + b64(0x81, 1), "## X-Item-106-6: " + b64(0x82, 1, 2), "## X-Item-107-6: " + b64(0x81, 2), "## X-Item-108-14: " + b64(0xa1, 2, 9)]
-sides = json.loads(json.dumps(make_sides(questie(QUESTIE), polestar(["3\t60 58 2 0 0 0 0|200,201|202|A quest", "3\tq6 q7"]))))
-assert sides == {"quest": {"105": 1, "106": 3, "107": 2, "200": 2, "201": 2, "202": 2}, "npc": {"9": 2, "7": 1, "8": 3}, "sold": {"108": 2}}, sides
+sides = json.loads(json.dumps(make_sides(questie(QUESTIE), polestar(["3\t60 58 2 0 0 128 0|200,201|202|A quest", "3\tq6 q7"]))))
+assert sides == {"quest": {"105": 1, "106": 3, "107": 2, "200": 2, "201": 2, "202": 2}, "npc": {"9": 2, "7": 1, "8": 3}, "sold": {"108": 2}, "cls": {"105": 16, "200": 128, "201": 128, "202": 128}}, sides
 who = lambda item, name, kind, drop=None, sold=(): side_of(item, name, kind, drop, sold, sides)  # noqa: E731
 assert [who(105, "x", 2), who(107, "x", 2), who(1, "x", 2), who(105, "x", 2, ["Mob", 1]), who(105, "x", 8), who(1, "x", 9)] == [1, 2, 3, 3, 3, 0]
 assert [who(1, "x", 3, sold=[[7, None]]), who(1, "x", 3, sold=[[7, None], [9, None]]), who(1, "x", 3, sold=[[5, None]]), who(108, "x", 3), who(1, "x", 3)] == [1, 3, 3, 2, 3]
 assert [who(1, n + "'s Boots", 3) for n in ("Premier Knight-Champion", "Lieutenant Commander", "Champion", "Premier High Warlord", "Sergeant", "Blood Guard", "Sergeant Major")] == [1, 1, 2, 2, 3, 2, 1]
 assert who(1, "Champion's Boots", 1) == 3  # a drop with a rank's name
+# Classes: a tooltip's limits the item, a quest's only when quests are the one source; quest 1 is for Priests (and a bit of no class)
+LOCK = '<div class="wowhead-tooltip-item-classes">Classes: <a href="/x" class="c5">Priest</a>, <a href="/x" class="c8">Mage</a></div>'
+can = lambda item, kind, drop=None, sold=(), tip="": classes_of(item, kind, drop, sold, sides, tip)  # noqa: E731
+assert [can(105, 2), can(106, 2), can(105, 2, ["Mob", 1]), can(105, 2, None, [[7, None]]), can(105, 8), can(105, 9)] == [16, 1503, 1503, 1503, 1503, 16]
+assert [can(1, 3, tip=LOCK), can(105, 2, tip=LOCK), can(200, 1, tip=LOCK), can(1, 2, tip="Classes")] == [144, 16, 144, 1503]
+locked = {"100": {"n": "x", "h": LOCK}, "101": {"n": "x", "h": LOCK}, "105": {"n": "x", "h": LOCK}}
+assert {r[0]: r[5] for r in build(SAVED, tables, locked, {}, sides)[0]["looks"]} == {50: 144, 99: 0, 60: 0, 80: 16}
+assert next(r for r in build(SAVED, tables, {"100": locked["100"]}, {}, sides)[0]["looks"] if r[0] == 50)[5] == 0  # the other item is for everyone
 REP = 'Requires <a href="/forever/faction=2799" class="q1">{}</a> - Exalted<'
 assert [side_of(1, "x", k, None, [], sides, REP.format(n)) for k, n in ((3, "Theramore Expeditionary Force"), (9, "The Defilers"), (3, "Argent Dawn"))] == [1, 2, 3]
 page = build(SAVED, tables, WOW, {}, sides)[0]
@@ -143,4 +151,4 @@ with tempfile.TemporaryDirectory() as d:
     assert run().endswith("nothing changed")
     with open(os.path.join(d, "web", "transmog", "total.json"), encoding="utf-8") as f:
         assert json.load(f) == {"have": 1, "total": 2, "read": 5}
-print("ok: ID text, categories, tables, page data, sides, no upload yet, cut from a save file, the whole run")
+print("ok: ID text, categories, tables, page data, sides, classes, no upload yet, cut from a save file, the whole run")
