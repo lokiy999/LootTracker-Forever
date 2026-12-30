@@ -737,3 +737,12 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Tests: `server/test_build_transmog.py`. Checked in a browser at desktop width, 375 and 360 px.
 - Slip: while testing, `collection/build.py --help` was run on the server; it takes any argument as its uploads folder and wrote
   an empty live `collection/data.json`. Rebuilt about 15 seconds later, the same numbers as before; nothing else was touched.
+
+## 2026-12-30: The transmog page updates by itself
+- Lokiy's OK. New last step in `server/cron.sh`: after an upload, new game tables or new Wowhead answers it runs
+  `build_transmog.py`, then `wowhead_details.py` for at most 100 new items or vendors; the next run builds what they added.
+  `~/forever-data/transmog/built` marks the last good build. The crontab is unchanged.
+- Time limits of 60 s and 120 s, and nothing comes after it, so it can't hold up the other steps. It waits while a big lookup
+  started by hand runs: both write the same cache file.
+- Tried in a throwaway folder: no tables, first run, nothing new, an upload, a failed build and the next try, a big lookup running.
+- After a game update `transmog_tables.py` still has to be run by hand (README).

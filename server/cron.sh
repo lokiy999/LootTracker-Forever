@@ -63,8 +63,8 @@ if [ ! -e "$INDEX" ] || [ -n "$(find /var/www/forever/loot.json "$COLL" /home/lo
 fi
 
 # The item database (/db/data/): after the loot pages or its own scripts changed, or new Wowhead tooltips came in. New
-# items are looked up at most 100 a run; what they add is built in the next run, until nothing is left. Keep it last: a
-# failure or a slow answer here can't hold up anything above (Lokiy's OK, 2026-12-30)
+# items are looked up at most 100 a run; what they add is built in the next run, until nothing is left. Nothing important
+# after it: a failure or a slow answer here can't hold up anything above (Lokiy's OK, 2026-12-30)
 DB=/var/www/forever/db/data/items.json
 if [ ! -e "$DB" ] || [ -n "$(find /var/www/forever/loot.json "$DATA/wowhead-details.json" /home/lokiy/forever/server/build_db.py /home/lokiy/forever/server/item_stats.py -newer "$DB" -print -quit 2>/dev/null)" ]; then
 	if N=$(timeout 240 python3 /home/lokiy/forever/server/build_db.py "$DATA" 2>>"$LOG"); then
@@ -72,5 +72,20 @@ if [ ! -e "$DB" ] || [ -n "$(find /var/www/forever/loot.json "$DATA/wowhead-deta
 		echo "$(date -u '+%F %T') $(echo "$N" | tail -n 1); $W" >>"$LOG"
 	else
 		echo "$(date -u '+%F %T') item database build failed" >>"$LOG"
+	fi
+fi
+
+# The transmog page (/transmog/): after an upload, new game tables (transmog_tables.py, by hand) or new Wowhead answers.
+# New items are looked up at most 100 a run; what they add is built in the next run. Not while a big lookup started by hand
+# runs: both write the same file
+TM=$DATA/transmog
+if [ -e "$TM/tables.json" ] && ! pgrep -f "wowhead_details.py [0-9]+ $TM\$" >/dev/null && { [ ! -e "$TM/built" ] || [ -n "$(find "$DATA/approved" "$DATA/wowhead-details.json" "$TM/tables.json" "$TM/wowhead-details.json" /home/lokiy/forever/server/build_transmog.py -newer "$TM/built" -print -quit 2>/dev/null)" ]; }; then
+	touch "$TM/building"
+	if N=$(timeout 60 python3 /home/lokiy/forever/server/build_transmog.py "$DATA" 2>>"$LOG"); then
+		mv "$TM/building" "$TM/built"
+		W=$(timeout 120 python3 /home/lokiy/forever/server/wowhead_details.py 100 "$TM" 2>>"$LOG") || W="Wowhead lookups failed"
+		echo "$(date -u '+%F %T') $N; $W" >>"$LOG"
+	else
+		echo "$(date -u '+%F %T') transmog build failed" >>"$LOG"
 	fi
 fi
