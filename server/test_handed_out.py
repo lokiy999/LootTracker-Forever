@@ -14,6 +14,7 @@ import build_site  # noqa: E402
 
 GAN, RAT, TRASH, TWIN1, TWIN2, DATH = 1, 2, 3, 4, 5, 6  # creatures
 HELM, COIF, TRASHBLUE, CLOTH, REAGENT, SWORD, NEWTWIN, RATBLUE, GREEN, UNKNOWN = range(101, 111)  # items
+LETTER, KEY, GEAR, CORES = 201, 202, 203, 204
 Q = {HELM: 3, COIF: 3, TRASHBLUE: 3, CLOTH: 1, REAGENT: 2, SWORD: 3, NEWTWIN: 3, RATBLUE: 3, GREEN: 2}
 n = 0
 
@@ -61,7 +62,7 @@ with tempfile.TemporaryDirectory() as tmp:
         json.dump({str(i): ["x", q, 1] for i, q in Q.items()}, f)
     with open(os.path.join(tmp, "wowhead-details.json"), "w") as f:
         json.dump({"npc": {str(GAN): "Gandling", str(RAT): "Rattlegore", str(TRASH): "Ghoul"},
-                   "item": {str(REAGENT): {"h": "<table><span>Crafting Reagent</span></table>"}}}, f)
+                   "item": {str(REAGENT): {"h": "<table><tr><td><b>x</b><br>Crafting Reagent</td></tr></table>"}}}, f)
 
     known = gandling(1000, HELM)  # an opened corpse proves the helm
     # handed out before opening: proven for the helm, assumed for the coif; the corpse's own id, so one kill
@@ -146,4 +147,38 @@ with tempfile.TemporaryDirectory() as tmp:
     # two of an item from one corpse: one kill that dropped it
     _, _, m = run(*known, *gandling(5000), got(5020, HELM), got(5021, HELM, who="Ann"))
     assert times(m[GAN], HELM) == (2, 3, 0), m[GAN]
-print("ok: handed-out boss items: proven, assumed, unopened, other sources, two bosses, learned names, two uploaders")
+    # a quest item everybody gets their own copy of: one drop, whoever takes it when
+    with open(os.path.join(tmp, "wowhead-details.json"), "w") as f:
+        quest = "<table><tr><td><b>x</b><br>%s<br>%s</td></tr></table>"
+        json.dump({"npc": {str(GAN): "Gandling", str(TRASH): "Ghoul"},
+                   "item": {str(LETTER): {"h": quest % ("Quest Item", "Unique")}, str(KEY): {"h": quest % ("This Item Begins a Quest", "Unique")},
+                            str(GEAR): {"h": quest % ("Unique", "Trinket")}, str(CORES): {"h": quest % ("Quest Item", "Unique (6)")}}}, f)
+    with open(os.path.join(tmp, "item-names.json"), "w") as f:
+        json.dump({str(i): ["x", q, 1] for i, q in {**Q, LETTER: 3, KEY: 1, GEAR: 3, CORES: 3}.items()}, f)
+    es = [got(5020, LETTER), got(5061, LETTER, who="A"), got(5090, LETTER, who="Ann"), got(5400, LETTER, who="Cid")]
+    _, d, m = run(*known, *gandling(5000, LETTER), *es)
+    assert times(m[GAN], LETTER) == (1, 1, 0), m[GAN]
+    assert [(e.get("drop") or {}).get("copy") for e in es] == [True, None, True, True], es  # one is the window's own
+    assert all(e["drop"]["npc"] == GAN and e["drop"]["g"] == "g5060" for e in es if e.get("drop")), es
+    assert next(x for x in d["instances"][0]["drops"] if x["id"] == LETTER)["count"] == 1
+    # nobody opened the corpse: the first line is the drop, the others its copies; the next kill is a new drop
+    es = [got(5020, LETTER), got(5021, LETTER, who="Ann"), got(9020, LETTER), got(9022, LETTER, who="Ann")]
+    _, _, m = run(*known, boss(5000, "Gandling", 10), boss(9000, "Gandling", 10), *es)
+    assert times(m[GAN], LETTER) == (2, 2, 2) and [bool(e["drop"].get("copy")) for e in es] == [False, True, False, True], (es, m[GAN])
+    assert es[1]["drop"]["npc"] == GAN and es[1]["drop"]["g"] == es[0]["drop"]["g"], es
+    # a white one is never placed, but its copies are still copies; outside a dungeon too
+    es = [got(5020, KEY), got(5021, KEY, who="Ann")]
+    run(*known, boss(5000, "Gandling", 10), *es)
+    assert es[0].get("drop") is None and es[1]["drop"]["copy"] and es[1]["drop"]["npc"] is None, es
+    es = [corpse(5000, TRASH, KEY, inst=None, zone="Z"), got(5001, KEY, who="A", inst=None), got(5002, KEY, who="Ann", inst=None)]
+    _, _, m = run(*known, *es)
+    assert es[1].get("drop") is None and es[2]["drop"]["copy"] and times(m[TRASH], KEY) == (1, 1, 0), es
+    # a unique trinket, and a quest item you can hold six of: two players, two drops
+    es = [got(5020, GEAR), got(5021, GEAR, who="Ann"), got(5022, CORES), got(5023, CORES, who="Ann")]
+    _, _, m = run(*known, *gandling(5000), *es)
+    assert times(m[GAN], GEAR)[1] == times(m[GAN], CORES)[1] == 2 and not any(e["drop"].get("copy") for e in es), (es, m[GAN])
+    # two uploaders who each opened the corpse: one drop; of gear in the same case nothing changes
+    twice = [corpse(5060, GAN, LETTER, GEAR), {**corpse(5065, GAN, LETTER, GEAR, by="B"), "g": "g5060"}]
+    _, _, m = run(*known, boss(5000, "Gandling", 10), *twice)
+    assert times(m[GAN], LETTER) == (1, 1, 0) and times(m[GAN], GEAR) == (1, 2, 0), m[GAN]
+print("ok: handed-out boss items: proven, assumed, unopened, other sources, two bosses, learned names, two uploaders, quest copies")

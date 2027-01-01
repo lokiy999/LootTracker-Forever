@@ -16,6 +16,11 @@ kill, is looked at. Then, on what opened corpses show:
   - two bosses fit equally well: nobody's.
 Nobody's still counts for the dungeon (e["drop"] has no npc). Assumed drops are never proof for another one, and all of
 it is worked out again on every build, so a later corpse corrects an assumption.
+
+Some quest items give everybody in the group their own copy (Lokiy, 2027-01-01: one kill, one drop). The chat then has a
+line per player. All but one get "copy": True, with the npc and g of the drop they are a copy of: who got one, but not
+another drop. Any quality, also after the corpse was opened. mark()'s personal() says which items: a quest item a player can
+only hold one of. Two of an item that go to two players are two drops.
 """
 import bisect
 import collections
@@ -28,6 +33,7 @@ SAME_KILL = 30     # one boss kill seen by two uploaders
 OPEN_AFTER = 600   # a boss corpse is opened within this many seconds of the kill
 UNOPENED = 180     # a corpse nobody opened: its rolls are over by then
 RUN_BACK = 7200    # "killed in this run", for an item only another unit drops
+COPIES = 600       # everybody has taken their own copy of a quest item within this many seconds
 LEARN_AFTER = 180  # an encounter named after nobody: its boss is the corpse opened this soon after, every time
 
 
@@ -101,15 +107,43 @@ def lines_without_window(evs):
         near = [w for w in windows[e["item"]] if not w[1] and -PAIR_BEFORE <= e["t"] - w[0] <= PAIR_AFTER]
         if near:
             min(near, key=lambda w: abs(e["t"] - w[0]))[1] = True
-        elif e.get("inst"):
+        else:
             out.append(e)
     return out
 
 
-def mark(evs, names, quality, material=lambda iid: False, chest=frozenset()):
+def mark_copies(evs, lines, personal):
+    """Marks the lines that are another player's copy of a quest item: of the loot window with the item nearest in time,
+    or of the first line when no window had it. -> [(first line, its copies)], to place once the first line is."""
+    windows, first = collections.defaultdict(list), {}
+    for e in evs:
+        if e["type"] == "loot" and not e.get("how"):
+            for x in as_list(e.get("items")):
+                if personal(x["id"]):
+                    windows[e["uploader"], x["id"]].append(e)
+    groups = []
+    for e in lines:
+        key = (e["uploader"], e["item"])
+        if not personal(e["item"]):
+            continue
+        near = [w for w in windows[key] if abs(w["t"] - e["t"]) <= COPIES]
+        if near:
+            w = min(near, key=lambda w: abs(w["t"] - e["t"]))
+            e["drop"] = {"npc": w.get("npc") if w.get("src") == "mob" else None, "g": w.get("g") or w.get("id"), "sure": True, "copy": True}
+        elif key in first and e["t"] - first[key][0]["t"] <= COPIES:
+            first[key][1].append(e)
+            e["drop"] = {"npc": None, "g": first[key][0].get("id"), "sure": False, "copy": True}
+        else:
+            first[key] = (e, [])
+            groups.append(first[key])
+    return groups
+
+
+def mark(evs, names, quality, material=lambda iid: False, chest=frozenset(), personal=lambda iid: False):
     """Writes e["drop"] on the lines it can place (see above). evs: sorted by time, no combat log deaths. names:
     {creature id: name}. quality: {item id: quality}; an item without one waits for its lookup. material(item id): is it
-    a crafting material. chest: items only a chest gives: the dungeon's, never a boss's.
+    a crafting material. chest: items only a chest gives: the dungeon's, never a boss's. personal(item id): does everybody
+    in the group get their own copy.
     -> the boss kills, with their creature ID and whether their corpse was opened."""
     for e in evs:
         e.pop("drop", None)
@@ -127,8 +161,12 @@ def mark(evs, names, quality, material=lambda iid: False, chest=frozenset()):
     def drop(b, sure):
         return {"npc": b["npc"], "g": (b["opened"] or {}).get("g") or b["id"], "sure": sure}
 
-    for e in lines_without_window(evs):
+    lines = lines_without_window(evs)
+    groups = mark_copies(evs, lines, personal)
+    for e in lines:
         t, iid = e["t"], e["item"]
+        if e.get("drop") or not e.get("inst"):
+            continue
         if iid in chest:
             e["drop"] = {"npc": None, "g": e.get("id"), "sure": True}
             continue
@@ -156,4 +194,7 @@ def mark(evs, names, quality, material=lambda iid: False, chest=frozenset()):
                     e["drop"] = drop(killed[-1], True)
                 elif corpse:
                     e["drop"] = {"npc": unit, "g": corpse["g"], "sure": True}
+    for e, copies in groups:
+        for c in copies if e.get("drop") else ():
+            c["drop"] = {**e["drop"], "copy": True}
     return bosses

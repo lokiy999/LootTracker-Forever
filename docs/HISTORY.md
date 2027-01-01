@@ -836,3 +836,15 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Lokiy: an item everybody in the group gets a copy of (Dathrohan's Correspondence: 4 from 2 corpses) is one drop per kill. The rule is
   the LootTracker chat's, in `handed_out.py`, and marks the extra chat lines `e["drop"]["copy"]`. `build_db.py` `collect()` keeps who got such a
   copy and adds no drop for it. Without the mark nothing changes, so it went in first. Test: `server/test_build_db.py`.
+
+## 2027-01-01: A quest item everybody gets a copy of is one drop
+- Asked by Lokiy: Dathrohan's Correspondence showed 4 from 2 corpses. Each group member gets their own copy, and since the
+  handed-out items count, every player's chat line was added up. One kill is now one drop.
+- The rule is general (`handed_out.py` `mark_copies`, `build_site.py` `personal`): the item's Wowhead tooltip has a quest line
+  ("Quest Item" / "This Item Begins a Quest") and a plain "Unique", so a player can hold only one. Two of an item that go to
+  two players stay two drops (gear, stacks, "Unique (6)"). An item without a looked-up tooltip waits for it.
+- The extra chat lines get `copy` in `e["drop"]`, with the drop they are a copy of: any quality, up to 10 minutes after.
+  "Who got what" still lists everyone. `build_db.py` skips them too (1a13d9c).
+- Changed: Dathrohan's Correspondence 4 -> 2, Ysera's Tear 7 -> 2, Freya's Sigil 9 -> 2, Mark of Xavius 8 -> 3, Nefarion's
+  Remit 9 -> 5. Drop chances, kills and everything else are the same; Gandling 11 helms in 11 kills.
+- Bosses now always have their name in the run lists (the loot window gives none).

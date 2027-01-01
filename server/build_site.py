@@ -47,6 +47,7 @@ QUALITY = {}
 GREEN_ONLY = {10940, 11083, 11137, 11176, 16204,  # Strange, Soul, Vision, Dream, Illusion Dust
               10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203}  # Magic ... Eternal Essence
 CRYSTAL = 20725
+QUEST_LINES = {"Quest Item", "This Item Begins a Quest"}  # in an item's Wowhead tooltip
 # Battlegrounds by instance ID: Alterac Valley, Warsong Gulch, Arathi Basin. Left out of the site (Lokiy, 2026-11-22:
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
@@ -517,8 +518,17 @@ def build(evs, info=None):
     names = {int(k): v for k, v in wow.get("npc", {}).items() if v}
     names.update((e["npc"], e["name"]) for e in deaths + evs if e.get("npc") and e.get("name"))
     quality_of = qualities(evs)
-    boss_kills = handed_out.mark(evs, names, quality_of, lambda iid: "Crafting Reagent" in
-                                 ((wow.get("item", {}).get(str(iid)) or {}).get("h") or ""), TIER05_ITEMS)
+    tips = {}
+
+    def tip(iid):
+        if iid not in tips:
+            tips[iid] = item_stats.lines((wow.get("item", {}).get(str(iid)) or {}).get("h"))
+        return tips[iid]
+
+    def personal(iid):  # everybody in the group gets their own copy: a quest item, and only one each
+        return "Unique" in tip(iid) and not QUEST_LINES.isdisjoint(tip(iid))
+
+    boss_kills = handed_out.mark(evs, names, quality_of, lambda iid: "Crafting Reagent" in tip(iid), TIER05_ITEMS, personal)
 
     # The same corpse can be looted twice (a reload, two group members): one kill, everything it dropped
     looted = {(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}
@@ -618,6 +628,8 @@ def build(evs, info=None):
                 ins["chests"] += 1
         for it in as_list(e.get("items")):
             iid, n = it["id"], it.get("count", 1)
+            if m and (key, iid) in dropped and personal(iid):
+                continue  # two uploaders each saw their own copy in the same corpse
             z["items"] += 1
             totals["items"] += 1
             i = items.setdefault(iid, {"id": iid, "q": it.get("q"), "times": 0, "count": 0, "mobs": {}})
@@ -643,12 +655,15 @@ def build(evs, info=None):
     # A boss whose corpse nobody in the uploads opened was still killed: without it, what the chat shows of it would be
     # drops from no kill
     unopened = collections.Counter(b["npc"] for b in boss_kills if b["npc"] and not b["opened"])
+    for b in boss_kills:
+        if b["npc"]:
+            mob(b["npc"], names.get(b["npc"]))  # the loot window has no names
     for npc, n in unopened.items():
-        mob(npc, names.get(npc))["kills"] += n
+        mob(npc, None)["kills"] += n
         totals["kills"] += n
     for e in evs:
         d = e.get("drop")
-        if not d:
+        if not d or d.get("copy"):
             continue
         iid, n, npc = e["item"], e.get("count") or 1, d["npc"]
         q = quality_of[iid]
