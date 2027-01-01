@@ -19,7 +19,8 @@ What counts as one record of an item:
 - a corpse, chest or other loot window it was in ("dropped"), or a gather that gave it;
 - a loot chat line ("X receives loot") nobody's window explains: another group member opened that corpse, or the addon
   didn't see where it came from. A line within PAIR_BEFORE / PAIR_AFTER seconds of a window with the item is that drop.
-  When handed_out.py (through build_site.build()) could tell which boss handed it out, it's a drop of that boss.
+  When handed_out.py (through build_site.build()) could tell which boss handed it out, it's a drop of that boss. Its
+  "copy": everybody in the group got one of a single drop (quest items); only who got it is kept.
 Crafting ("You create") is counted apart. "Who got it" comes from the chat lines.
 """
 import collections
@@ -149,6 +150,9 @@ def collect(evs, links):
         if any(abs(e["t"] - t) <= build_site.GOT_MATCH for t in seen):
             continue  # two uploaders in one group saw the same line, or a roll won and then received
         seen.append(e["t"])
+        if (e.get("drop") or {}).get("copy"):
+            got(iid, who, n)
+            continue
         near = [r for r in windows.get(iid, ()) if r["who"] is None and -PAIR_BEFORE <= e["t"] - r["t"] <= PAIR_AFTER]
         if near:
             r = min(near, key=lambda r: abs(e["t"] - r["t"]))

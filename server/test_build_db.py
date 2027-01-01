@@ -82,6 +82,12 @@ def main():
         (0, 0, "Undead", "Boss"), (0, 0, "Beast", "Rare Elite"), (1, 1, "Beast", ""), (0, 0, "Critter", "")]
     assert build_db.unit_facts([]) == (0, 0, "", "")
 
+    # a quest item everybody gets: one drop, three receivers
+    letter = [corpse(1, 1000, "a", (70, 1, 1)), ev(2, 1003, "got", item=70, count=1, who="Lokiy"),
+              *(ev(n, 1010 + n, "got", item=70, count=1, who=who, drop={"npc": 5, "g": "a", "sure": True, "copy": True}) for n, who in ((3, "Dex"), (4, "Mia")))]
+    i = build_db.collect(letter, {})[0][70]
+    assert len(i["recs"]) == 1 and i["recs"][0]["who"] == "Lokiy" and i["got"] == {"Lokiy": [1, 1], "Dex": [1, 1], "Mia": [1, 1]}, i
+
     with tempfile.TemporaryDirectory() as tmp:
         live, stage = os.path.join(tmp, "web", "data"), os.path.join(tmp, "stage")
         build_db.publish(index, det, units, udet, stage, live)

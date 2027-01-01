@@ -831,3 +831,8 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   loot. Assumed ones say so, on the unit page and under "Seen dropping".
 - Checked against `loot.json`: all 1,657 units (kills, times looted, every drop) and all 5,535 mob / item counts are the same; Darkmaster
   Gandling has 11 helms in 11 kills.
+
+## 2027-01-01: The item database counts group copies once
+- Lokiy: an item everybody in the group gets a copy of (Dathrohan's Correspondence: 4 from 2 corpses) is one drop per kill. The rule is
+  the LootTracker chat's, in `handed_out.py`, and marks the extra chat lines `e["drop"]["copy"]`. `build_db.py` `collect()` keeps who got such a
+  copy and adds no drop for it. Without the mark nothing changes, so it went in first. Test: `server/test_build_db.py`.
