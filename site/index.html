@@ -134,7 +134,12 @@
     return g ? `${g.toLocaleString()}g ${s}s` : s ? `${s}s ${c % 100}c` : `${c}c`; };
   const pct = (a, b) => b ? `${(a / b * 100).toFixed(a / b < .1 ? 2 : 1)}%` : "–";
   const item = (i) => Site.link(i.id, { q: i.q });  // to its page, /item/
-  const npc = (m) => `<a href="${WOWHEAD}/npc=${m.id}">${esc(m.name || `NPC ${m.id}`)}</a>`;
+  // to its page, /db/unit/ (every mob in the data has one; any other goes to Wowhead). Wowhead's hover box stays, and a mob
+  // without a name here still gets it from Wowhead
+  let units = null, unitsOf = null;
+  const hasPage = (id) => { if (unitsOf !== data) { unitsOf = data; units = new Set(listOf("mobs").map((m) => m.id)); } return units.has(id); };
+  const npc = (m) => `<a href="${hasPage(m.id) ? `/db/unit/#${m.id}` : `${WOWHEAD}/npc=${m.id}`}" data-wowhead="npc=${m.id}&amp;domain=forever"`
+    + ` data-wh-rename-link="${!m.name}">${esc(m.name || `NPC ${m.id}`)}</a>`;
   // an item as its icon alone (Wowhead adds the icon and the tooltip; the name isn't filled in)
   const icon = (i) => Site.link(i.id, { q: i.q, text: "", cls: "ico" });
   // "disenchanted into 1 Nexus Crystal, 1 Malleable Essence of Nature": the uploader's own item, from their disenchant

@@ -853,3 +853,9 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   theirs), up to 10 minutes after the kill. Found while comparing with /db: Dathrohan's Correspondence is 3 drops in 11
   kills (the third taken 2.5 minutes after the kill, with the group already on the Undead side: `e["drop"]["inst"]` is the
   boss's side, the line stays where it was), Heated Ancient Blade from Onyxia 2.
+
+## 2027-01-01: Mob names on the loot page open their unit page
+- Approved by Lokiy. Every mob name on the loot page (all tabs) links to `/db/unit/#<id>` instead of Wowhead; a mob without a
+  unit page still goes to Wowhead (none today: all 1,657 have one). Wowhead's hover box stays (`data-wowhead`), and it still
+  fills in the 543 names the addon doesn't know. Clicking elsewhere on a mob's row still opens its drops.
+- `site/index.html` `npc()`. Old page in `~/forever-backups/pages-2027-01-01/`.
