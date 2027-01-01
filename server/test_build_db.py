@@ -46,7 +46,8 @@ def main():
            ev(11, 7100, "kill", npc=6, g="d", name="Rat", by="party", zone="Duskwood"),  # killed, never looted
            ev(12, 7200, "loot", src="mob", npc=5, g="c", how="gather", skill=8613, items=[{"id": 50, "count": 1, "q": 1}]),
            # a boss: opened once with item 60; then killed with nobody opening it, 60 (proven) and 61 (assumed) from the chat
-           ev(13, 20000, "boss", ok=1, encounter=9, name="Big Boss", inst="The Den"),
+           ev(13, 20000, "boss", ok=1, encounter=9, name="Big Boss", inst="The Den", diff="40 Player"),
+           ev(18, 40000, "boss", ok=1, encounter=10, name="Old Name", inst="The Den"),  # fought under another name than its unit's
            ev(14, 20005, "loot", src="mob", npc=7, g="e", name="Big Boss", inst="The Den", items=[{"id": 60, "count": 1, "q": 3}]),
            ev(15, 30000, "boss", ok=1, encounter=9, name="Big Boss", inst="The Den"),
            ev(16, 30020, "got", item=60, count=1, who="Dex Forever", inst="The Den"),
@@ -54,7 +55,7 @@ def main():
     build_site.QUALITY.update({60: 3, 61: 3})
     build_site.item_quality.load = lambda path: {60: 3, 61: 3}
     wow = {"item": {"10": {"n": "Test's Blade", "q": 3, "i": "inv_sword_19", "h": SWORD}, "20": {"n": "Linen Cloth", "q": 1, "i": "x", "h": CLOTH}, "30": None}, "unit": {"5": {"n": "Wild Boar", "l": ["Level 5 - 6 Beast (Elite)", "Boar"]}}}
-    index, det, units, udet, wanted = build_db.build(evs, {}, wow)
+    index, det, units, udet, wanted, places, search = build_db.build(evs, {}, wow)
     rows = {r[0]: dict(zip(index["cols"], r)) for r in index["items"]}
     r = rows[10]
     assert (r["seen"], r["people"], r["mine"], r["de"], r["first"], r["last"]) == (3, 2, 1, 1, 1000, 5000), r
@@ -70,6 +71,12 @@ def main():
     assert (u[5]["name"], u[5]["lmin"], u[5]["lmax"], u[5]["type"], u[5]["rank"]) == ("Wild Boar", 5, 6, "Beast", "Elite"), u[5]
     assert (u[5]["seen"], u[5]["looted"], u[5]["drops"]) == (3, 3, [10, 20]) and [units["places"][n] for n in u[6]["places"]] == ["Duskwood"], u
     assert (u[6]["name"], u[6]["seen"], u[6]["looted"], u[6]["drops"]) == ("Rat", 1, 0, []), u[6]
+    p = places["The Den"]
+    assert (p["kind"], p["bosses"]) == ("Raid", [["Big Boss", 7, 2, 0, None], ["Old Name", 0, 1, 0, None]]) and [x[:4] + x[5:] for x in p["drops"]] == [
+        [60, 3, 2, 2, 7], [61, 3, 1, 1, 7]], p
+    assert places["Westfall"]["kind"] == "Zone" and [x[:3] for x in places["Westfall"]["drops"]][:1] == [[10, 3, 2]] and places["Westfall"]["units"] == [[5, 3, None]], places["Westfall"]
+    assert search["places"] == [["Duskwood", "Zone"], ["The Den", "Raid"], ["Westfall", "Zone"]] and search["bosses"] == [["Old Name", 1]], search
+    assert search["units"] == [[5, "Wild Boar", 2, 0], [6, "Rat", 0, 0], [7, "Big Boss", 1, 1]], search
     d = udet[5]
     assert [x[:4] + x[5:6] for x in d["drops"]] == [[10, 3, 1, 2, 1000], [20, 1, 2, 3, 3000]] and d["copper"] == 30, d  # two blades, one corpse
     assert d["places"] == [("Westfall", False, 3)] and d["gathered"] == [["Skinning", 1, [[50, 1, 1, 1, None]]]] and d["more"] == ["Boar"], d
@@ -92,17 +99,17 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         live, stage = os.path.join(tmp, "web", "data"), os.path.join(tmp, "stage")
-        build_db.publish(index, det, units, udet, stage, live)
+        build_db.publish(index, det, units, udet, places, search, stage, live)
         one = os.path.join(live, "item", "10.json")
         before = os.stat(one)
         os.makedirs(os.path.join(live, "old"))
         det[20]["seen"] = 99
-        build_db.publish(index, det, units, udet, stage, live)
+        build_db.publish(index, det, units, udet, places, search, stage, live)
         after = os.stat(one)
         assert (before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns), "an unchanged file was written again"
         with open(os.path.join(live, "item", "20.json"), encoding="utf-8") as f:
             assert json.load(f)["20"]["seen"] == 99
-        assert sorted(os.listdir(live)) == ["item", "items.json", "unit", "units.json"] and len(os.listdir(os.path.join(live, "item"))) == build_db.FILES
+        assert sorted(os.listdir(live)) == ["item", "items.json", "places.json", "search.json", "unit", "units.json"] and len(os.listdir(os.path.join(live, "item"))) == build_db.FILES
 
         with open(os.path.join(tmp, "db-wanted.json"), "w", encoding="utf-8") as f:
             json.dump({"item": [1, 2, 3], "npc": [5]}, f)

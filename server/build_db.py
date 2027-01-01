@@ -11,6 +11,8 @@ lists in <data dir>/db-wanted.json; run that, then this again). Writes <web fold
     item/<n>.json    n = item id % 64: {id: tooltip lines, sources, who got it, what became of it, latest records}
     units.json       one row per unit (mob) for the unit list (columns: "cols")
     unit/<n>.json    n = unit id % 64: {id: kills, where, every drop with its counts, what gathering gave, latest drops}
+    places.json      {dungeon, raid or zone: runs, bosses, drops and units there}
+    search.json      names for the search box on every page: units, places, bosses fought under another name, objects
 
 They are built in a staging folder next to the data dir's files, then copied over with rsync: unchanged files stay as they
 are and the live folder is complete at every moment. Nothing private goes in: no prices, sales or stock (TSM's).
@@ -235,8 +237,75 @@ def units(evs, site, items, names, wow):
     return {"updated": site["updated"], "cols": UNIT_COLS, "places": list(places), "units": rows}, details
 
 
+def place_pages(evs, site, items, unit_details, wow):
+    """{dungeon, raid or zone: {...}} for /db/place/. Dungeons have the loot page's numbers (its instances)."""
+    sizes, out = {}, {}
+    for e in evs:
+        size = re.match(r"(\d+) Player", e.get("diff") or "")
+        if size and e.get("inst"):
+            sizes[e["inst"]] = max(sizes.get(e["inst"], 0), int(size[1]))
+    icon = lambda i: ((wow.get("item") or {}).get(str(i)) or {}).get("i")  # noqa: E731
+    by_name = {}
+    for npc, u in unit_details.items():
+        by_name.setdefault(u["name"], []).append(npc)
+    for x in site["instances"]:
+        if not (x["mobs"] or x["drops"] or x["bosses"]):
+            continue
+        here = {m["id"] for m in x["mobs"]}
+        bosses = []
+        for b in x["bosses"]:
+            ids = [n for n in by_name.get(b["name"], []) if n in here] or by_name.get(b["name"], [])
+            if not ids:  # "Kirtonos" is the unit Kirtonos the Herald, "Ras Frostwhisperer" Ras Frostwhisper
+                low = (b["name"] or "").lower()
+                ids = [n for n in here if len(low) > 5 and len(unit_details[n]["name"] or "") > 5
+                       and (unit_details[n]["name"].lower().startswith(low) or low.startswith(unit_details[n]["name"].lower()))]
+            bosses.append([b["name"], ids[0] if len(ids) == 1 else 0, b["kills"], b["wipes"], b["bestSecs"]])
+        out[x["name"]] = {"kind": "Raid" if sizes.get(x["name"], 0) > 5 else "Dungeon", "runs": x["runs"], "secs": x["avgSecs"], "last": x["last"], "bosses": bosses,
+                          "units": [[m["id"], m["kills"], m["corpses"]] for m in x["mobs"]],
+                          "drops": [[d["id"], d["q"], d["times"], d["count"], icon(d["id"]), d["npc"] or 0] for d in x["drops"]]}
+    zones = {}
+    for iid, i in items.items():
+        for r in i["recs"]:
+            if r["place"] and not r["inst"] and r["kind"] in (MOB, OBJECT, OTHER, GROUP):
+                d = zones.setdefault(r["place"], {}).setdefault(iid, [set(), 0, collections.Counter()])
+                d[0].add(r["at"])
+                d[1] += r["n"]
+                if r["kind"] == MOB:
+                    d[2][r["sid"]] += 1
+    there = {}
+    for npc, u in unit_details.items():
+        for p, inst, n in u["places"]:
+            if not inst:
+                there.setdefault(p, []).append([npc, n, None])
+    for p in set(zones) | set(there):
+        if p in out:
+            continue
+        drops = [[iid, items[iid]["quality"] if items[iid]["quality"] is not None else build_site.QUALITY.get(iid), len(at), n, icon(iid), by.most_common(1)[0][0] if by else 0]
+                 for iid, (at, n, by) in zones.get(p, {}).items()]
+        out[p] = {"kind": "Zone", "bosses": [], "units": sorted(there.get(p, []), key=lambda u: (-u[1], u[0])),
+                  "drops": sorted(drops, key=lambda d: (-(d[1] or 0), -d[2], d[0]))}
+    return out
+
+
+def search_index(places, unit_details, details):
+    """What the search box finds besides items. A unit that is a boss somewhere says so; a boss fought under another name than
+    its unit's (Balnazzar) is found on its own and opens its dungeon."""
+    names = sorted(places)
+    boss = {b[1] for p in places.values() for b in p["bosses"] if b[1]}
+    at = {n: k for k, n in enumerate(names)}
+    objects = {}
+    for d in details.values():
+        for s in d["src"]:
+            if s.get("obj") and s.get("name"):
+                objects[s["name"]] = objects.get(s["name"], 0) + s["times"]
+    return {"places": [[n, places[n]["kind"]] for n in names],
+            "units": [[i, u["name"], next((at[p[0]] for p in u["places"] if p[0] in at), -1), int(i in boss)] for i, u in unit_details.items() if u["name"]],
+            "bosses": [[b[0], at[n]] for n in names for b in places[n]["bosses"] if not b[1] and b[0]],
+            "objects": sorted(objects)}
+
+
 def build(evs, info, wow):
-    """(items.json, {item id: details}, units.json, {unit id: details}, ids to look up)"""
+    """(items.json, {item id: details}, units.json, {unit id: details}, ids to look up, places.json, search.json)"""
     site = build_site.build(evs, info)  # also gives every record its dungeon part's name (Stratholme's two sides)
     links = build_site.disenchant_links([e for e in evs if e["type"] != "death"])
     items, opened = collect(evs, links)
@@ -318,7 +387,8 @@ def build(evs, info, wow):
               "object": sorted({s["obj"] for d in details.values() for s in d["src"] if s.get("obj")})}
     if wrong:
         print(f"disenchants left out, the item can't be disenchanted: {wrong}")
-    return index_json, details, unit_json, unit_details, wanted
+    places_json = place_pages(evs, site, items, unit_details, wow)
+    return index_json, details, unit_json, unit_details, wanted, places_json, search_index(places_json, unit_details, details)
 
 
 def write(path, data):
@@ -326,9 +396,12 @@ def write(path, data):
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
 
-def publish(index_json, details, unit_json, unit_details, stage, live):
+def publish(index_json, details, unit_json, unit_details, places_json, search_json, stage, live):
     """Everything into the staging folder, then only what changed over to the live one, each file moved in whole"""
     shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(stage)
+    write(os.path.join(stage, "places.json"), places_json)
+    write(os.path.join(stage, "search.json"), search_json)
     for name, rows, each in (("item", index_json, details), ("unit", unit_json, unit_details)):
         os.makedirs(os.path.join(stage, name))
         write(os.path.join(stage, f"{name}s.json"), rows)
@@ -354,12 +427,12 @@ def main():
     info = {}
     evs = sorted(build_site.events(info).values(), key=lambda e: e["t"])
     build_site.Parser.tidy()
-    index_json, details, unit_json, unit_details, wanted = build(evs, info, wow)
+    index_json, details, unit_json, unit_details, wanted, places_json, search_json = build(evs, info, wow)
     write(os.path.join(data, "db-wanted.json.tmp"), wanted)
     os.replace(os.path.join(data, "db-wanted.json.tmp"), os.path.join(data, "db-wanted.json"))
     if not details:
         sys.exit("no items in the uploads: nothing published")
-    publish(index_json, details, unit_json, unit_details, os.path.join(data, "db-stage"), os.path.join(web, "data"))
+    publish(index_json, details, unit_json, unit_details, places_json, search_json, os.path.join(data, "db-stage"), os.path.join(web, "data"))
     left = sum(1 for kind, ids in wanted.items() for i in ids if str(i) not in (wow.get(kind) or {}))
     print(f"item database: {len(details)} items, {len(unit_details)} units, {left} lookups to do, {time.time() - began:.0f} s")
 

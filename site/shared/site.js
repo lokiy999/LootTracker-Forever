@@ -1,10 +1,12 @@
-// Shared by every page: the menu with the item search, item names, and links to the item pages (/item/#<id>).
-// Load it as the first script in <body>. Names: /items.json (server/item_index.py).
+// Shared by every page: the menu with the search box (items, units, dungeons, zones, objects), item names, and links to the item
+// pages (/item/#<id>).
+// Load it as the first script in <body>. Names: /items.json (server/item_index.py); the search box also reads
+// /db/data/search.json (server/build_db.py), when it is first used.
 "use strict";
 const Site = (() => {
   const PAGES = [["/", "Loot"], ["/db/", "Database"], ["/transmog/", "Transmog"], ["/crafting/", "Crafting & collection"], ["/upload/", "Upload"]];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let items = {}, list = null;
+  let items = {}, list = null, list2 = null;
   // Resolves when the names are in; never fails: without them links show "item 123" until Wowhead's script fills them in
   const ready = fetch("/items.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : { items: {} })
     .then((d) => { items = d.items || {}; }).catch(() => {});
@@ -39,36 +41,63 @@ const Site = (() => {
     return list.filter((x) => String(x.id) === t || words.every((w) => x.low.includes(w)))
       .map((x) => ({ ...x, s: score(x) })).sort((a, b) => a.s - b.s || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, max);
   }
+  // Everything else the database has, each with its page. Loaded when the search box is first used; without it only items are found
+  let others = null, loading = null;
+  const placeUrl = (n) => `/db/place/#${encodeURIComponent(n)}`;
+  const loadOthers = () => loading ??= fetch("/db/data/search.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((d) => {
+      const at = (n) => d.places[n]?.[0] || "";
+      others = [...d.places.map(([name, kind]) => ({ name, kind, rank: 0, url: placeUrl(name) })),
+        ...d.units.map(([id, name, place, boss]) => ({ id, name, kind: boss ? "Boss" : "Unit", rank: boss ? 1 : 2, url: `/db/unit/#${id}`, where: at(place) })),
+        ...d.bosses.map(([name, place]) => ({ name, kind: "Boss", rank: 1, url: placeUrl(at(place)), where: at(place) })),
+        ...d.objects.map((name) => ({ name, kind: "Object", rank: 4, url: `/db/?q=${encodeURIComponent(name)}` }))];
+      for (const x of others) x.low = plain(x.name);
+    }).catch(() => { others = null; loading = null; });
+  // "Archmage's Robe" is found with "archmages robe", "Stratholme (Live)" with "live strat": every word, any order
+  const plain = (s) => String(s).toLowerCase().replace(/['’`()]/g, "");
+  const LIMITS = { item: 6, place: 4, unit: 6, object: 2 };
+  // Items, units, places and objects with every word typed (or the ID): best match first, a few of each kind
+  function find(term, max = 12) {
+    const t = plain(term).trim(); if (!t) return [];
+    list2 ??= Object.entries(items).map(([id, [n, q]]) => ({ id: +id, name: n, q, kind: "Item", rank: 3, url: `/item/#${id}`, low: plain(n) }));
+    const words = t.split(/\s+/), left = { ...LIMITS };
+    const score = (x) => x.low === t || x.low === `the ${t}` || String(x.id) === t ? 0 : x.low.startsWith(t) || x.low.startsWith(`the ${t}`) ? 1 : ` ${x.low}`.includes(` ${t}`) ? 2 : words.every((w) => ` ${x.low}`.includes(` ${w}`)) ? 3 : 4;
+    return [...list2, ...(others || [])].filter((x) => String(x.id) === t || words.every((w) => x.low.includes(w)))
+      .map((x) => ({ ...x, s: score(x) })).sort((a, b) => a.s - b.s || a.rank - b.rank || a.name.length - b.name.length || a.name.localeCompare(b.name))
+      .filter((x) => left[x.kind === "Item" ? "item" : x.kind === "Object" ? "object" : x.kind === "Unit" || x.kind === "Boss" ? "unit" : "place"]-- > 0).slice(0, max);
+  }
 
   const bar = document.createElement("div");
   bar.className = "sitebar";
   bar.innerHTML = `<div class="in"><nav aria-label="Pages">${PAGES.map(([href, label]) =>
     `<a href="${href}"${location.pathname.replace(/index\.html$/, "") === href ? ' aria-current="page"' : ""}>${esc(label).replace(" &amp; collection", '<span class="wide"> &amp; collection</span>')}</a>`).join("")}</nav>
-    <div class="find"><input type="search" placeholder="Find an item" aria-label="Find an item by name or ID" role="combobox" aria-expanded="false"
-      aria-controls="site-found" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul id="site-found" role="listbox" aria-label="Items" hidden></ul></div></div>`;
+    <div class="find"><input type="search" placeholder="Find items, units, dungeons…" aria-label="Find an item, unit, dungeon or zone by name or ID" role="combobox" aria-expanded="false"
+      aria-controls="site-found" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul id="site-found" role="listbox" aria-label="Found" hidden></ul></div></div>`;
   document.body.prepend(bar);
   const input = bar.querySelector("input"), box = bar.querySelector("ul");
   let found = [], at = -1;
   const close = () => { box.hidden = true; at = -1; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
-  const open = (x) => { close(); input.value = ""; input.blur(); location.href = `/item/#${x.id}`; };
+  const open = (x) => { close(); input.value = ""; input.blur(); location.href = x.url; };
   function show() {
     if (!input.value.trim()) return close();
-    found = search(input.value);
-    box.innerHTML = found.length ? found.map((x, i) => `<li id="site-f${i}" class="pick q${x.q ?? 1}" role="option" data-i="${i}" aria-selected="${i === at}">${esc(x.name)}</li>`).join("")
-      : '<li class="none" role="option" aria-disabled="true">No item found</li>';
+    found = find(input.value);
+    box.innerHTML = found.length ? found.map((x, i) => `<li id="site-f${i}" class="pick" role="option" data-i="${i}" aria-selected="${i === at}"><span class="${x.kind === "Item" ? `q${x.q ?? 1}` : "other"}">${esc(x.name)}</span><span class="kind">${x.where && x.where !== x.name ? `${esc(x.where)} · ` : ""}${x.kind}</span></li>`).join("")
+      : '<li class="none" role="option" aria-disabled="true">Nothing found</li>';
     box.hidden = false; input.setAttribute("aria-expanded", "true");
     if (at >= 0) input.setAttribute("aria-activedescendant", `site-f${at}`); else input.removeAttribute("aria-activedescendant");
   }
-  input.addEventListener("input", () => { at = -1; ready.then(show); });
-  input.addEventListener("focus", () => { if (input.value) ready.then(show); });
+  // What is there at once, then again with the rest: never wait for it to show items
+  const refresh = () => { ready.then(show); if (!others) loadOthers().then(() => { if (document.activeElement === input) show(); }); };
+  input.addEventListener("input", () => { at = -1; refresh(); });
+  input.addEventListener("focus", () => { loadOthers(); if (input.value) refresh(); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") return close();
-    if (e.key === "Enter") { e.preventDefault(); return ready.then(() => { const x = at >= 0 ? found[at] : search(input.value)[0]; if (x) open(x); else show(); }); }
+    if (e.key === "Enter") { e.preventDefault(); return Promise.all([ready, loadOthers()]).then(() => { const x = at >= 0 ? found[at] : find(input.value)[0]; if (x) open(x); else show(); }); }
     if (box.hidden || !found.length || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
     e.preventDefault();
     at = (at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + found.length) % found.length; show();
   });
   input.addEventListener("blur", () => setTimeout(close, 150));
   box.addEventListener("mousedown", (e) => { const li = e.target.closest("[data-i]"); e.preventDefault(); if (li) open(found[+li.dataset.i]); });
-  return { ready, name, quality, sell, link, search, esc, getPrivate };
+  return { ready, name, quality, sell, link, search, find, loadOthers, placeUrl, esc, getPrivate };
 })();

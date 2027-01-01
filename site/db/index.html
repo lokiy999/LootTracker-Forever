@@ -12,10 +12,10 @@
 <body>
 <script src="/shared/site.js"></script>
 <main>
-  <section class="intro"><h1>Item database</h1><p class="tabs"><a href="/db/" aria-current="page">Items</a><a href="/db/units/">Units</a></p>
+  <section class="intro"><h1>Item database</h1><p class="tabs"><a href="/db/" aria-current="page">Items</a><a href="/db/units/">Units</a><a href="/db/place/">Places</a></p>
     <p class="muted">Every item seen in the loot uploads: where it dropped, how often, and what became of it. The address keeps your filters, so you can share a search. <span id="updated"></span></p></section>
   <form id="filters" class="card filters loading" autocomplete="off">
-    <label class="f-name">Name or source<input name="q" type="search" placeholder="Item name, ID, or where it drops (mob, chest, zone)"></label>
+    <label class="f-name">Name or source<input name="q" type="search" placeholder="Item name or ID, or a unit, chest, dungeon or zone"></label>
     <fieldset class="f-quality"><legend>Quality</legend><div id="qualities" class="chips"></div></fieldset>
     <label>Type<select name="type"></select></label>
     <label>Subtype<select name="sec"></select></label>
@@ -30,6 +30,7 @@
     <fieldset class="f-stats"><legend>Stats (the item has the stat, at least the value)</legend><div id="stat-rows"></div>
       <div class="f-actions"><button type="button" id="add-stat">+ Add stat filter</button><button type="button" id="reset">Reset all</button></div></fieldset>
   </form>
+  <p id="also" class="also" hidden></p>
   <div id="results-top" class="results-head"><strong id="count" role="status">Loading…</strong><div class="pager"></div></div>
   <div class="table-wrap"><table id="results-table" class="results"></table></div>
   <div class="results-foot"><div class="pager"></div></div>

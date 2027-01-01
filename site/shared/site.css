@@ -10,9 +10,12 @@
   background: var(--bg, #101318); border: 1px solid var(--line, #2c3540); border-radius: 8px; }
 .sitebar input:focus-visible, .sitebar a:focus-visible { outline: 2px solid var(--accent, #6db7ff); outline-offset: 1px; }
 .sitebar ul { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;
+  max-height: min(70vh, 480px); overflow-y: auto;
   background: var(--panel, #171c23); border: 1px solid var(--line, #2c3540); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
 .sitebar li { padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: .92rem; overflow-wrap: anywhere; }
 .sitebar li[aria-selected="true"], .sitebar li.pick:hover { background: var(--panel-2, #1e242d); }
+.sitebar li.pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
+.sitebar li .kind { color: var(--muted, #98a2ae); font-size: .8rem; line-height: 1.7; margin-left: auto; } .sitebar li .other { color: var(--text, #e8ebef); }
 .sitebar li.none { color: var(--faint, #8792a0); cursor: default; }
 .sitebar .q0 { color: #9d9d9d; } .sitebar .q1 { color: #fff; } .sitebar .q2 { color: #1eff00; }
 .sitebar .q3 { color: #3d8bff; } .sitebar .q4 { color: #b048f8; } .sitebar .q5 { color: #ff8000; }

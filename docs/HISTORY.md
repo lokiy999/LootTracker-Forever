@@ -859,3 +859,15 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   unit page still goes to Wowhead (none today: all 1,657 have one). Wowhead's hover box stays (`data-wowhead`), and it still
   fills in the 543 names the addon doesn't know. Clicking elsewhere on a mob's row still opens its drops.
 - `site/index.html` `npc()`. Old page in `~/forever-backups/pages-2027-01-01/`.
+
+## 2027-01-01: The search finds everything: units, bosses, dungeons, raids, zones, objects
+- Lokiy: "In the database search function, can we please also search dungeons, instances, mobs, anything?" The search box on top of every
+  page (`site/shared/site.js` `find()`) now shows all of them, each marked with its kind and place: every word, any order, `'` and `()` ignored,
+  or an item / NPC ID. Best match first, a few of each kind. It reads `/db/data/search.json` (20 KB) when it is first used; without that file it
+  still finds items. `Site.search()` is unchanged (items only). On `/db/` the name filter shows matching units and places as links above the items.
+- New `/db/place/#<name>`: a dungeon or raid with its bosses (won, lost, fastest), drops and units, the same numbers and the same
+  Live / Undead split as the loot page (`places.json` is made from `build_site`'s instances); a zone with its drops and units. Without a name: the list.
+  Raid = its difficulty is for more than 5 players. Unit pages link their places there.
+- A boss fought under another name than its unit's: "Kirtonos" links to Kirtonos the Herald when one name starts with the other; the rest
+  (Balnazzar, council fights) are found by name and open their dungeon.
+- Checked: all 34 dungeons and raids equal the loot page; `server/test_build_db.py` has the places and the search.

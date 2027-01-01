@@ -51,6 +51,8 @@ h2 { font-size: 1.05rem; margin: 20px 0 8px; }
 .results th button { all: unset; cursor: pointer; color: var(--muted); font-weight: 600; font-size: .8rem; }
 .results th button:hover { color: var(--text); } .results th button:focus-visible { outline: 2px solid var(--accent); }
 .results tbody tr:hover { background: var(--panel-2); }
+.also { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; } .also[hidden] { display: none; }
+.also a { display: inline-flex; gap: 8px; align-items: baseline; padding: 3px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
 .unit { color: inherit; }
 .item { display: inline-flex; align-items: center; gap: 6px; }
 .icon-s { width: 18px; height: 18px; border-radius: 3px; border: 1px solid #000; flex: none; background: var(--panel-2); }

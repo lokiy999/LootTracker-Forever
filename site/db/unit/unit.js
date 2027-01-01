@@ -11,7 +11,7 @@
   const pct = (a, b) => { const p = 100 * a / b; return `${p >= 10 || p === 0 ? Math.round(p) : p.toFixed(p >= 1 ? 1 : 2)}%`; };
   const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
   const coins = (c) => [[Math.floor(c / 10000), "g"], [Math.floor(c / 100) % 100, "s"], [c % 100, "c"]].filter(([n]) => n).map(([n, u]) => n + u).join(" ");
-  const place = ([name, inst]) => inst ? `<a href="/#instances:${encodeURIComponent(name)}">${esc(name)}</a>` : esc(name);
+  const place = ([name]) => `<a href="${Site.placeUrl(name)}">${esc(name)}</a>`;
   const item = ([i, q, , , icon]) => `<span class="item"><img class="icon-s" src="https://wow.zamimg.com/images/wow/icons/small/${encodeURIComponent(icon || "inv_misc_questionmark")}.jpg" alt="" loading="lazy" width="18" height="18">${Site.link(i, { q: q ?? undefined })}</span>`;
 
   function table(key, title, head, rows, note = "") {

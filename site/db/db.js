@@ -91,6 +91,12 @@
     return hit && !plain(i.topText).includes(rest[0]) ? ` <span class="muted small">also from ${esc(hit)}</span>` : "";
   }
 
+  // The name box also finds units, dungeons and zones: links to their own pages above the items
+  function also() {
+    const el = $("also"), q = form.q.value.trim(), list = q.length < 2 ? [] : Site.find(q, 99).filter((x) => x.kind !== "Item" && x.kind !== "Object").slice(0, 8);
+    el.hidden = !list.length;
+    el.innerHTML = list.map((x) => `<a href="${x.url}">${esc(x.name)}<span class="muted small">${x.kind}</span></a>`).join("");
+  }
   function render() {
     const q = words(form.q.value);
     const extra = statColumns(), short = { dps: "DPS", speed: "Speed", armor: "Armor" };
@@ -114,7 +120,8 @@
   function update(keepPage) {
     if (keepPage !== true) pageNo = 0;
     if (![...COLUMNS, ...SEEN].some(([k]) => k === sortKey) && !statColumns().includes(sortKey)) { sortKey = FIRST_SORT; sortDir = -1; }  // that stat's column is gone
-    rows = filter(); render(); writeState();
+    rows = filter(); render(); also(); writeState();
+    if (form.q.value.trim()) Site.loadOthers().then(also);
   }
 
   document.addEventListener("click", (e) => {
