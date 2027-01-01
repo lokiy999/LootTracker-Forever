@@ -87,6 +87,8 @@ def main():
               *(ev(n, 1010 + n, "got", item=70, count=1, who=who, drop={"npc": 5, "g": "a", "sure": True, "copy": True}) for n, who in ((3, "Dex"), (4, "Mia")))]
     i = build_db.collect(letter, {})[0][70]
     assert len(i["recs"]) == 1 and i["recs"][0]["who"] == "Lokiy" and i["got"] == {"Lokiy": [1, 1], "Dex": [1, 1], "Mia": [1, 1]}, i
+    late = [ev(1, 1000, "got", item=71, count=1, who="Dex", inst="Side B", drop={"npc": 5, "g": "a", "sure": True, "inst": "Side A"})]
+    assert build_db.collect(late, {})[0][71]["recs"][0]["place"] == "Side A"
 
     with tempfile.TemporaryDirectory() as tmp:
         live, stage = os.path.join(tmp, "web", "data"), os.path.join(tmp, "stage")

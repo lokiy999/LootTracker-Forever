@@ -161,6 +161,8 @@ def collect(evs, links):
             drop = e.get("drop") or {}
             if drop.get("npc"):
                 r.update(kind=MOB, sid=drop["npc"], at=drop["g"], assumed=not drop["sure"])
+            if drop.get("inst"):  # taken when the group was already on the dungeon's other side
+                r.update(place=drop["inst"], inst=True)
             item(iid)["recs"].append(r)
         r["who"], r["into"] = who, build_site.de_of(links, e)
         got(iid, who, n)
@@ -184,7 +186,7 @@ def units(evs, site, items, names, wow):
         drop = e.get("drop") or {}
         if drop.get("npc"):  # a boss nobody opened is known by what it handed out
             last[drop["npc"]] = max(last.get(drop["npc"], 0), e["t"])
-            at.setdefault(drop["npc"], {}).setdefault((e.get("inst") or e.get("zone"), bool(e.get("inst"))), set()).add(drop["g"])
+            at.setdefault(drop["npc"], {}).setdefault((drop.get("inst") or e.get("inst") or e.get("zone"), bool(drop.get("inst") or e.get("inst"))), set()).add(drop["g"])
         npc = e.get("npc")
         if not npc or not (e["type"] in ("kill", "death") or (e["type"] == "loot" and e.get("src") == "mob")):
             continue

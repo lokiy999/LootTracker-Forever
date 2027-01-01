@@ -836,6 +836,7 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Lokiy: an item everybody in the group gets a copy of (Dathrohan's Correspondence: 4 from 2 corpses) is one drop per kill. The rule is
   the LootTracker chat's, in `handed_out.py`, and marks the extra chat lines `e["drop"]["copy"]`. `build_db.py` `collect()` keeps who got such a
   copy and adds no drop for it. Without the mark nothing changes, so it went in first. Test: `server/test_build_db.py`.
+- Afterwards: `drop["inst"]` (a letter of Balnazzar's taken on the Undead side) is the place shown for that drop.
 
 ## 2027-01-01: A quest item everybody gets a copy of is one drop
 - Asked by Lokiy: Dathrohan's Correspondence showed 4 from 2 corpses. Each group member gets their own copy, and since the
