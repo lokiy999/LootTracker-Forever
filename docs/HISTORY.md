@@ -848,3 +848,7 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Changed: Dathrohan's Correspondence 4 -> 2, Ysera's Tear 7 -> 2, Freya's Sigil 9 -> 2, Mark of Xavius 8 -> 3, Nefarion's
   Remit 9 -> 5. Drop chances, kills and everything else are the same; Gandling 11 helms in 11 kills.
 - Bosses now always have their name in the run lists (the loot window gives none).
+- Also counted now: a copy someone took after the corpse was opened, when the uploader's window had none (they already had
+  theirs), up to 10 minutes after the kill. Found while comparing with /db: Dathrohan's Correspondence is 3 drops in 11
+  kills (the third taken 2.5 minutes after the kill, with the group already on the Undead side: `e["drop"]["inst"]` is the
+  boss's side, the line stays where it was), Heated Ancient Blade from Onyxia 2.

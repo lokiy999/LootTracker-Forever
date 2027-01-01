@@ -17,6 +17,8 @@ kill, is looked at. Then, on what opened corpses show:
 Nobody's still counts for the dungeon (e["drop"] has no npc). Assumed drops are never proof for another one, and all of
 it is worked out again on every build, so a later corpse corrects an assumption.
 
+"inst" is there only when the drop belongs to another side of the dungeon than the line.
+
 Some quest items give everybody in the group their own copy (Lokiy, 2027-01-01: one kill, one drop). The chat then has a
 line per player. All but one get "copy": True, with the npc and g of the drop they are a copy of: who got one, but not
 another drop. Any quality, also after the corpse was opened. mark()'s personal() says which items: a quest item a player can
@@ -48,7 +50,7 @@ def boss_kills(evs):
         if same:
             same["by"].add(e["uploader"])
         else:
-            out.append({"t": e["t"], "enc": e.get("encounter"), "name": e.get("name"), "inst": e.get("inst"), "by": {e["uploader"]},
+            out.append({"t": e["t"], "enc": e.get("encounter"), "name": e.get("name"), "inst": e.get("inst"), "instId": e.get("instId"), "by": {e["uploader"]},
                         "id": e.get("id"), "npc": None, "opened": None})
     return out
 
@@ -173,14 +175,21 @@ def mark(evs, names, quality, material=lambda iid: False, chest=frozenset(), per
         if (quality.get(iid) or 0) < 2:
             continue
         before = [b for b in bosses[bisect.bisect_left(times, t - RUN_BACK):bisect.bisect_right(times, t + 2)]
-                  if e["uploader"] in b["by"] and b["inst"] == e["inst"]]
-        # what was still in an opened corpse is in its window: only until then can an item have left it unseen
-        fits = [b for b in before if t <= (b["opened"]["t"] + 2 if b["opened"] else b["t"] + UNOPENED)]
+                  if e["uploader"] in b["by"] and (b["inst"] == e["inst"] or personal(iid) and iid in held and b["npc"] in held[iid]
+                                                   and b["instId"] and b["instId"] == e.get("instId"))]
+        # what was still in an opened corpse is in its window: only until then can an item have left it unseen. Not so for
+        # a quest item everybody gets a copy of: the window shows the uploader's own, and none if they have it already
+        if personal(iid):
+            fits = [b for b in before if t <= b["t"] + COPIES]
+        else:
+            fits = [b for b in before if t <= (b["opened"]["t"] + 2 if b["opened"] else b["t"] + UNOPENED)]
         if not fits:
             continue
         sure = [b for b in fits if b["npc"] in held[iid]]
         if len(sure) == 1:
             e["drop"] = drop(sure[0], True)
+            if sure[0]["inst"] != e["inst"]:  # a copy taken when the group was already on the dungeon's other side; the
+                e["drop"]["inst"] = sure[0]["inst"]  # line itself stays there, or it would start a run of its own
         elif not sure and iid not in seen and len(fits) == 1 and fits[0]["npc"] and not material(iid):
             e["drop"] = drop(fits[0], False)
         else:

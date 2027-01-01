@@ -669,13 +669,14 @@ def build(evs, info=None):
         q = quality_of[iid]
         i = items.setdefault(iid, {"id": iid, "q": q, "times": 0, "count": 0, "mobs": {}})
         q = i["q"] if i["q"] is not None else q
-        ins = instance(e["inst"])
+        place = d.get("inst") or e["inst"]
+        ins = instance(place)
         rows = [i, ins["drops"].setdefault(iid, {"id": iid, "q": q, "times": 0, "count": 0, "npc": None})]
         rows[1]["npc"] = rows[1]["npc"] or npc
         ins["items"] += 1
         totals["items"] += 1
-        if e["inst"] in zones:
-            zones[e["inst"]]["items"] += 1
+        if place in zones:
+            zones[place]["items"] += 1
         for row in rows:
             row["times"] += 1
             row["count"] += n

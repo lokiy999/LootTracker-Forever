@@ -166,6 +166,15 @@ with tempfile.TemporaryDirectory() as tmp:
     _, _, m = run(*known, boss(5000, "Gandling", 10), boss(9000, "Gandling", 10), *es)
     assert times(m[GAN], LETTER) == (2, 2, 2) and [bool(e["drop"].get("copy")) for e in es] == [False, True, False, True], (es, m[GAN])
     assert es[1]["drop"]["npc"] == GAN and es[1]["drop"]["g"] == es[0]["drop"]["g"], es
+    # the uploader has it already, so their window shows none: another player's copy, taken later, is the drop
+    es = [got(5100, LETTER), got(5130, LETTER, who="Ann"), got(5100, GEAR)]
+    _, _, m = run(*gandling(1000, LETTER, GEAR), *gandling(5000), *es)
+    assert times(m[GAN], LETTER) == (2, 2, 0) and times(m[GAN], GEAR) == (1, 1, 0) and es[1]["drop"]["copy"], (es, m[GAN])
+    # taken when the group was already on the dungeon's other side: the boss's side
+    e = got(5100, LETTER, inst="D (Undead)")
+    _, d, m = run(*gandling(1000, LETTER), *gandling(5000), e)
+    assert drop(e) == (GAN, True) and e["drop"]["inst"] == "D" and times(m[GAN], LETTER) == (2, 2, 0), e
+    assert [(i["name"], i["runs"]) for i in d["instances"] if i["drops"]] == [("D", 2)], d["instances"]
     # a white one is never placed, but its copies are still copies; outside a dungeon too
     es = [got(5020, KEY), got(5021, KEY, who="Ann")]
     run(*known, boss(5000, "Gandling", 10), *es)
