@@ -782,3 +782,21 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - The big lookup is done (3,430 items, 0 left) and the cron step ran for the first time at 19:30: 1,443 of 4,456 looks, 304 Alliance only,
   299 Horde only. One collected look now counts as Alliance only: its one item with a known name (286733, Fightin Fish) is an Alliance
   quest reward, and Lokiy has the look from an item the tables do not hold. Collected looks always show, so nothing to fix.
+
+## 2027-01-01: Boss items handed out before the corpse was opened count as drops
+- Asked and approved by Lokiy: Scholomance showed 8 class helms in 11 runs, but Darkmaster Gandling dropped one in all 11.
+  The drop lists only had what was still in the corpse when the uploader opened it; three helms had been handed out by
+  then and were only in the loot chat ("Who got what").
+- New `server/handed_out.py`, run by `build_site.py` `build()`. A chat line with no loot window for its item, right after a
+  boss kill (until the corpse was opened, or 3 minutes when nobody opened it), is placed by Lokiy's rule: an opened corpse
+  of that boss has held the item = the boss's; never seen in any loot window = assumed to be the boss's. Seen only from
+  something else = that unit's when it's clear, otherwise the dungeon's only; two bosses fit equally = the dungeon's only.
+  Assumed drops are no proof for others, and every build works it out again, so a later corpse corrects them.
+- Only green and better: taken literally, the rule gave bosses the ore, hides and cloth a group member picked up just after
+  the fight. Crafting materials are never assumed (skinned or disenchanted).
+- A boss kill whose corpse nobody opened now counts in the mob's `kills` too, or its drops would pass 100%.
+- The answer is on the event (`e["drop"]`), so `build_db.py` can use the same one. `loot.json`: a mob's drop has `assumed`
+  (how many of its `times` are assumed). Encounters named after nobody (Balnazzar = Grand Crusader Dathrohan) are learned
+  from two kills on; 29 of 862 have no creature yet.
+- Live data: 307 items added (183 proven, 63 assumed, 61 for the dungeon only), 52 boss kills, no chance above 100%,
+  Gandling 11 helms in 11 kills. Uploads and addon unchanged. New `server/test_handed_out.py`.

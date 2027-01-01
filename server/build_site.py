@@ -25,6 +25,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from luadata import Parser, as_list  # noqa: E402
 from validate import character  # noqa: E402
+import handed_out  # noqa: E402
 import item_quality  # noqa: E402
 import item_stats  # noqa: E402
 
@@ -92,6 +93,16 @@ def load_json(name):
         return {}
 
 
+def qualities(evs):
+    """{item id: quality}, from the lookups and the loot windows"""
+    out = {i: v[1] for i, v in ((int(k), v) for k, v in load_json("item-names.json").items()) if v and v[1] is not None}
+    out.update((i, q) for i, q in item_quality.load(os.path.join(DATA, "quality.json")).items() if q is not None)
+    for e in evs:
+        if e["type"] == "loot":
+            out.update((i["id"], i["q"]) for i in as_list(e.get("items")) if i.get("q") is not None)
+    return out
+
+
 def drop_wrong_disenchants(evs):
     """Addons before 0.7.3 took the last bag item clicked before a disenchant finished for the one that went in, which a
     click during the cast made wrong (Linen Cloth). An item that can't have been disenchanted becomes "not recorded":
@@ -100,11 +111,7 @@ def drop_wrong_disenchants(evs):
     des = [e for e in evs if e["type"] == "loot" and e.get("skill") == DISENCHANT and e.get("from")]
     if not des:
         return
-    quality = {i: v[1] for i, v in ((int(k), v) for k, v in load_json("item-names.json").items()) if v and v[1] is not None}
-    quality.update((i, q) for i, q in item_quality.load(os.path.join(DATA, "quality.json")).items() if q is not None)
-    for e in evs:
-        if e["type"] == "loot":
-            quality.update((i["id"], i["q"]) for i in as_list(e.get("items")) if i.get("q") is not None)
+    quality = qualities(evs)
     details = load_json("wowhead-details.json").get("item", {})
     gear = {}
     for e in des:
@@ -502,6 +509,13 @@ def build(evs, info=None):
         if d.get("instId") in inst_name:
             d["inst"] = inst_name[d["instId"]]
     split_sides(evs, deaths)
+    # Items handed out before the uploader opened the boss's corpse: the chat line gets e["drop"] (also read by build_db.py)
+    wow = load_json("wowhead-details.json")
+    names = {int(k): v for k, v in wow.get("npc", {}).items() if v}
+    names.update((e["npc"], e["name"]) for e in deaths + evs if e.get("npc") and e.get("name"))
+    quality_of = qualities(evs)
+    boss_kills = handed_out.mark(evs, names, quality_of, lambda iid: "Crafting Reagent" in
+                                 ((wow.get("item", {}).get(str(iid)) or {}).get("h") or ""))
 
     # The same corpse can be looted twice (a reload, two group members): one kill, everything it dropped
     looted = {(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}
@@ -623,6 +637,39 @@ def build(evs, info=None):
                     dropped.add((key, iid))
                     d["times"] += 1
                     i["mobs"][e["npc"]] = i["mobs"].get(e["npc"], 0) + 1
+    # A boss whose corpse nobody in the uploads opened was still killed: without it, what the chat shows of it would be
+    # drops from no kill
+    unopened = collections.Counter(b["npc"] for b in boss_kills if b["npc"] and not b["opened"])
+    for npc, n in unopened.items():
+        mob(npc, names.get(npc))["kills"] += n
+        totals["kills"] += n
+    for e in evs:
+        d = e.get("drop")
+        if not d:
+            continue
+        iid, n, npc = e["item"], e.get("count") or 1, d["npc"]
+        q = quality_of[iid]
+        i = items.setdefault(iid, {"id": iid, "q": q, "times": 0, "count": 0, "mobs": {}})
+        q = i["q"] if i["q"] is not None else q
+        ins = instance(e["inst"])
+        rows = [i, ins["drops"].setdefault(iid, {"id": iid, "q": q, "times": 0, "count": 0, "npc": None})]
+        rows[1]["npc"] = rows[1]["npc"] or npc
+        ins["items"] += 1
+        totals["items"] += 1
+        if e["inst"] in zones:
+            zones[e["inst"]]["items"] += 1
+        for row in rows:
+            row["times"] += 1
+            row["count"] += n
+        if npc:
+            m = mob(npc, names.get(npc))["drops"].setdefault(iid, {"id": iid, "q": q, "times": 0, "count": 0})
+            m["count"] += n
+            if ((npc, d["g"]), iid) not in dropped:
+                dropped.add(((npc, d["g"]), iid))
+                m["times"] += 1
+                i["mobs"][npc] = i["mobs"].get(npc, 0) + 1
+            if not d["sure"]:
+                m["assumed"] = m.get("assumed", 0) + 1
     # Every kill seen, each corpse once (Lokiy, 2026-11-22): also group kills nobody in the uploads looted, and mobs that
     # never drop anything. Rates stay per "kills" (looted corpses + solo kills that left nothing); hidden dungeon kills
     # have no mob, so they stay out of this too.
