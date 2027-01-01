@@ -879,3 +879,11 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - A short name fits two places: both are shown (DM: Deadmines and Dire Maul). An exact short name comes first; the start of one (3 letters or more) fits too.
 - The name filters on `/db/` and `/db/units/` know them as well (`Site.shortPlaces()`, complete short names only: "cross" is a crossbow, not the Crossroads).
 - The server's newer dungeons had no short names to go by, so theirs are initials (ROL, COD, BMH, TDC). Test: `server/test_short_names.py`.
+
+## 2027-01-01: The loot page's filter knows short names (UBRS, Strat, Scholo)
+- Approved by Lokiy. A short name from `site/shared/short-names.json` counts as the place's full name on the Instances, Zones
+  and Gathering tabs (`Site.shortPlaces`, the same as the search and /db). On Instances the place meant comes first: "sm" is
+  also in many item names. `#instances:ubrs` works too.
+- `site/index.html` `loadShorts()`: the list loads with the page. Loaded on first use, it got stuck behind the Instances tab's
+  many Wowhead requests (names and icons); a failed load is tried again on the next use.
+- Tested in a browser on the live data. Old page in `~/forever-backups/pages-2027-01-01/`.
