@@ -48,6 +48,12 @@ assert sides([fight(0, 472), fight(100, 478), kill(100), loot(110)]) == [LIVE] *
 for t05 in (loot(500, 16101), dict(loot(500, None), src="object", obj=181083), dict(fight(500, 99999), name="Sothos")):
     assert sides([fight(0, 472), fight(100, 478), kill(300), dict(t05), kill(502)]) == [LIVE] * 5
     assert sides([fight(0, 472), fight(100, 478), kill(300), dict(t05), kill(600)]) == [LIVE] * 4 + [UNDEAD], t05
+# ... as the game really shows them: two kills without a name, then the chat line of their chest's item
+got = {"type": "got", "t": 190, "item": 22327, "who": "B", "inst": "Stratholme", "instId": 329, "uploader": "A-R"}
+assert sides([fight(0, 472), fight(100, 478), kill(135), kill(165), dict(got), kill(198)]) == [LIVE] * 5 + [UNDEAD]
+assert sides([fight(0, 472), fight(100, 478), kill(135), dict(got, item=13360), kill(198)]) == [LIVE] * 2 + [UNDEAD] * 3
+# Balnazzar's corpse opened after the next kill is still his
+assert sides([fight(0, 472), fight(100, 478), kill(124), loot(154, 10812), kill(198)]) == [LIVE] * 4 + [UNDEAD]
 # Scarlet Monastery: every wing, also the one with a single boss
 sm = {"inst": "Scarlet Monastery", "iid": 189}
 assert sides([fight(0, 444, **sm), fight(100, 2779, **sm), loot(110, **sm), loot(400, **sm), fight(500, 446, **sm), fight(600, 447, **sm),

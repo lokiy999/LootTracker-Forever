@@ -106,10 +106,11 @@ def lines_without_window(evs):
     return out
 
 
-def mark(evs, names, quality, material=lambda iid: False):
+def mark(evs, names, quality, material=lambda iid: False, chest=frozenset()):
     """Writes e["drop"] on the lines it can place (see above). evs: sorted by time, no combat log deaths. names:
     {creature id: name}. quality: {item id: quality}; an item without one waits for its lookup. material(item id): is it
-    a crafting material. -> the boss kills, with their creature ID and whether their corpse was opened."""
+    a crafting material. chest: items only a chest gives: the dungeon's, never a boss's.
+    -> the boss kills, with their creature ID and whether their corpse was opened."""
     for e in evs:
         e.pop("drop", None)
     corpses = [e for e in evs if e["type"] == "loot" and e.get("src") == "mob" and e.get("npc") and not e.get("how")]
@@ -128,6 +129,9 @@ def mark(evs, names, quality, material=lambda iid: False):
 
     for e in lines_without_window(evs):
         t, iid = e["t"], e["item"]
+        if iid in chest:
+            e["drop"] = {"npc": None, "g": e.get("id"), "sure": True}
+            continue
         if (quality.get(iid) or 0) < 2:
             continue
         before = [b for b in bosses[bisect.bisect_left(times, t - RUN_BACK):bisect.bisect_right(times, t + 2)]

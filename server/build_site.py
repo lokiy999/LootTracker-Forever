@@ -67,9 +67,11 @@ SIDES = {
 }
 DETOUR = {329, 229}  # here one boss of the other side is a detour, not a second part; a Scarlet Monastery wing can be one boss
 # Stratholme: whatever comes after Balnazzar is the undead side, except the tier 0.5 bosses summoned there (Lokiy,
-# 2026-12-22). Those haven't been in an upload yet, so their encounter IDs aren't known: by NPC, chest or name
-BALNAZZAR = 478
+# 2026-12-22). The game names neither them nor their chest (five times in the uploads by 2027-01-01): what shows them is
+# the chat line of the one item their chest gives (Wowhead: object 181083). NPC, chest and name stay in case they show up
+BALNAZZAR, BALNAZZAR_NPC = 478, 10812  # his corpse is Grand Crusader Dathrohan's
 TIER05_NPCS, TIER05_CHEST, TIER05_NAMES = {16101, 16102}, 181083, ("Jarien", "Sothos")
+TIER05_ITEMS = frozenset({22301, 22327, 22328, 22329, 22334})
 BOSS_ADDS = 5  # kills up to this many seconds after a boss belong to its fight
 HOME = {enc: side for sides in SIDES.values() for side, encs in sides.items() for enc in encs}
 SIDES_OF = {iid: set().union(*sides.values()) for iid, sides in SIDES.items()}
@@ -279,7 +281,8 @@ def side_parts(iid, evs):
             between = sorted({a, b, *(e["t"] for e in evs if a <= e["t"] <= b)})
             parts.append((max(zip(between, between[1:]), key=lambda p: p[1] - p[0], default=(a, b))[1], after))
     if done is not None:
-        done = max([done] + [e["t"] for e in evs if e.get("npc") in TIER05_NPCS or e.get("obj") == TIER05_CHEST
+        done = max([done] + [e["t"] for e in evs if e.get("npc") in TIER05_NPCS | {BALNAZZAR_NPC} or e.get("obj") == TIER05_CHEST
+                             or (e["type"] == "got" and e.get("item") in TIER05_ITEMS)
                              or (e["type"] == "boss" and any(n in str(e.get("name")) for n in TIER05_NAMES))])
         kill = next((e["t"] for e in evs if e["type"] in ("kill", "death", "boss") and e["t"] > done + BOSS_ADDS), None)
         if kill is not None:
@@ -515,7 +518,7 @@ def build(evs, info=None):
     names.update((e["npc"], e["name"]) for e in deaths + evs if e.get("npc") and e.get("name"))
     quality_of = qualities(evs)
     boss_kills = handed_out.mark(evs, names, quality_of, lambda iid: "Crafting Reagent" in
-                                 ((wow.get("item", {}).get(str(iid)) or {}).get("h") or ""))
+                                 ((wow.get("item", {}).get(str(iid)) or {}).get("h") or ""), TIER05_ITEMS)
 
     # The same corpse can be looted twice (a reload, two group members): one kill, everything it dropped
     looted = {(e["npc"], e["g"]) for e in evs if e["type"] == "loot" and e.get("npc") and e.get("g") and not e.get("how")}

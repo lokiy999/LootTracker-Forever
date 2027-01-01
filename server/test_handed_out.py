@@ -95,6 +95,14 @@ with tempfile.TemporaryDirectory() as tmp:
     run(*known, *gandling(5000), *es)
     assert [drop(e) for e in es] == [None, (None, False), None], es
 
+    # an item only a chest gives (Jarien and Sothos's, right after an unopened Balnazzar) is the dungeon's, never the boss's
+    a = got(5100, 22334)
+    with open(os.path.join(tmp, "quality.json"), "w") as f:
+        json.dump({"22334": 3}, f)
+    _, d, m = run(*known, boss(5000, "Gandling", 10), a)
+    assert build_site.qualities([])[22334] == 3 and drop(a) == (None, True) and times(m[GAN], 22334) is None, a
+    assert [(x["times"], x["npc"]) for x in d["instances"][0]["drops"] if x["id"] == 22334] == [(1, None)], d["instances"]
+
     # only trash has held it: the dungeon's, and not the boss's; opened later with the trash corpse in hand: the trash's
     a = got(5010, TRASHBLUE)
     _, d, m = run(*known, corpse(900, TRASH, TRASHBLUE), *gandling(5000), a)

@@ -800,3 +800,16 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   from two kills on; 29 of 862 have no creature yet.
 - Live data: 307 items added (183 proven, 63 assumed, 61 for the dungeon only), 52 boss kills, no chance above 100%,
   Gandling 11 helms in 11 kills. Uploads and addon unchanged. New `server/test_handed_out.py`.
+
+## 2027-01-01: Jarien and Sothos count as Stratholme (Live)
+- Lokiy's rule of 2026-12-22 (after Balnazzar it's the undead side, except the tier 0.5 bosses) never worked for them: the game
+  names neither the two nor their chest. What shows them is the loot chat line of the one item the chest gives (Wowhead: object
+  181083; 22301, 22327, 22328, 22329, 22334), five times so far, 21 to 26 December. `side_parts()` now reads those lines
+  (`TIER05_ITEMS`), and Balnazzar's own corpse (Grand Crusader Dathrohan, 10812) when it's opened after the next kill.
+- A kill of the two whose drop isn't in the uploads still can't be told from trash and starts the undead side.
+- `handed_out.mark()` has a new `chest` argument: these items count for the dungeon, never for a
+  boss (agreed with the LootTracker chat). Without it the Band of Mending of 21 December
+  (nobody in the uploads opened Balnazzar) would have been assumed his.
+- Compared on all 90,225 records: 44 moved, all from Undead to Live, all within two minutes of Balnazzar; 33 of 35 instances
+  the same; the five drops are in Live's drop list, without a boss; Gandling still 11 helms in 11 kills. One more of Dathrohan's Correspondence counts as his (his kill and the
+  chat line are now on the same side). Tests: `server/test_sides.py`, `server/test_handed_out.py`.
