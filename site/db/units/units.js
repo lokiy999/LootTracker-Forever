@@ -34,8 +34,8 @@
     history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
   }
   function filter() {
-    const f = Object.fromEntries(SELECTS.map((n) => [n, form[n].value])), q = words(form.q.value), id = form.q.value.trim();
-    return units.filter((u) => (!q.length || String(u.id) === id || q.every((w) => u.find.includes(w))) && (!f.place || u.places.includes(f.place))
+    const f = Object.fromEntries(SELECTS.map((n) => [n, form[n].value])), q = words(form.q.value), id = form.q.value.trim(), short = Site.shortPlaces?.(id) || [];
+    return units.filter((u) => (!q.length || String(u.id) === id || q.every((w) => u.find.includes(w)) || short.some((n) => u.places.includes(n))) && (!f.place || u.places.includes(f.place))
       && (!f.type || u.type === f.type) && (!f.rank || (f.rank === "none" ? !u.rank : u.rank === f.rank)) && u.looted >= +f.min);
   }
   // Found by a drop, not by its name or place: say which
@@ -60,7 +60,13 @@
     for (const el of document.querySelectorAll(".pager")) el.innerHTML = pages < 2 ? "" : `<button type="button" data-page="${pageNo - 1}"${pageNo ? "" : " disabled"}>&larr; Prev</button>
       <span class="muted">Page ${pageNo + 1} of ${pages}</span><button type="button" data-page="${pageNo + 1}"${pageNo < pages - 1 ? "" : " disabled"}>Next &rarr;</button>`;
   }
-  function update(keepPage) { if (keepPage !== true) pageNo = 0; rows = filter(); render(); writeState(); }
+  let loaded = false;
+  function update(keepPage) {
+    if (keepPage !== true) pageNo = 0;
+    rows = filter(); render(); writeState();
+    // short names ("ubrs") come with the search data: filter again once it is here
+    if (!loaded && form.q.value.trim()) Site.loadOthers?.().then(() => { if (loaded) return; loaded = true; rows = filter(); render(); });
+  }
 
   document.addEventListener("click", (e) => {
     const s = e.target.closest("[data-sort]"), p = e.target.closest("[data-page]");

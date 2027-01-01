@@ -63,10 +63,10 @@
   }
 
   function filter() {
-    const f = Object.fromEntries([...SELECTS, ...RANGES].map((n) => [n, form[n].value])), q = words(form.q.value), id = form.q.value.trim();
+    const f = Object.fromEntries([...SELECTS, ...RANGES].map((n) => [n, form[n].value])), q = words(form.q.value), id = form.q.value.trim(), short = Site.shortPlaces?.(id) || [];
     const ql = new Set([...form.querySelectorAll("[name=ql]:checked")].map((c) => +c.value)), stats = statFilters().map(([k, v]) => [k, v === "" ? null : +v]);
     const within = (v, lo, hi) => (lo === "" || v >= +lo) && (hi === "" || v <= +hi);
-    return items.filter((i) => (!q.length || String(i.id) === id || q.every((w) => i.find.includes(w)))
+    return items.filter((i) => (!q.length || String(i.id) === id || q.every((w) => i.find.includes(w)) || short.some((n) => i.places.includes(n)))
       && (!ql.size || ql.has(i.q)) && (!f.type || i.type === f.type) && (!f.sec || i.section === f.sec) && (!f.slot || i.slot === f.slot)
       && (f.cls === "" || i.cls & (1 << +f.cls)) && (!f.place || i.places.includes(f.place)) && (!f.kind || i.kinds.includes(f.kind))
       && (!f.fate || i[f.fate] > 0) && (!f.bind || (f.bind === "none" ? !i.bind : i.bind === f.bind))
@@ -117,11 +117,13 @@
     for (const el of document.querySelectorAll(".pager")) el.innerHTML = pages < 2 ? "" : `<button type="button" data-page="${pageNo - 1}"${pageNo ? "" : " disabled"}>&larr; Prev</button>
       <span class="muted">Page ${pageNo + 1} of ${pages}</span><button type="button" data-page="${pageNo + 1}"${pageNo < pages - 1 ? "" : " disabled"}>Next &rarr;</button>`;
   }
+  let loaded = false;
   function update(keepPage) {
     if (keepPage !== true) pageNo = 0;
     if (![...COLUMNS, ...SEEN].some(([k]) => k === sortKey) && !statColumns().includes(sortKey)) { sortKey = FIRST_SORT; sortDir = -1; }  // that stat's column is gone
     rows = filter(); render(); also(); writeState();
-    if (form.q.value.trim()) Site.loadOthers().then(also);
+    // the short names come with the search data: filter again once it is here
+    if (!loaded && form.q.value.trim()) Site.loadOthers().then(() => { if (loaded) return; loaded = true; rows = filter(); render(); also(); });
   }
 
   document.addEventListener("click", (e) => {

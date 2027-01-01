@@ -871,3 +871,11 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - A boss fought under another name than its unit's: "Kirtonos" links to Kirtonos the Herald when one name starts with the other; the rest
   (Balnazzar, council fights) are found by name and open their dungeon.
 - Checked: all 34 dungeons and raids equal the loot page; `server/test_build_db.py` has the places and the search.
+
+## 2027-01-01: Short names in the search (UBRS, Strat, DM west)
+- Lokiy: "yes add the short names/abbreviations". All of them are in one file, `site/shared/short-names.json`: the full name of a place or boss, then its
+  short names. A word with `+` only counts next to another word that fits, so "dm west" finds Dire Maul and "west" alone doesn't. Places that
+  aren't in the uploads yet (Molten Core, Blackwing Lair, Zul'Gurub, AQ, Naxxramas) are in the list and work once their first upload is in.
+- A short name fits two places: both are shown (DM: Deadmines and Dire Maul). An exact short name comes first; the start of one (3 letters or more) fits too.
+- The name filters on `/db/` and `/db/units/` know them as well (`Site.shortPlaces()`, complete short names only: "cross" is a crossbow, not the Crossroads).
+- The server's newer dungeons had no short names to go by, so theirs are initials (ROL, COD, BMH, TDC). Test: `server/test_short_names.py`.

@@ -44,25 +44,39 @@ const Site = (() => {
   // Everything else the database has, each with its page. Loaded when the search box is first used; without it only items are found
   let others = null, loading = null;
   const placeUrl = (n) => `/db/place/#${encodeURIComponent(n)}`;
-  const loadOthers = () => loading ??= fetch("/db/data/search.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((d) => {
+  const json = (url) => fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  // short-names.json: {full name of a place or boss: "ubrs brs +word"}. "+west" only counts next to another word that fits ("dm west")
+  const loadOthers = () => loading ??= Promise.all([json("/db/data/search.json"), json("/shared/short-names.json").catch(() => ({}))])
+    .then(([d, short]) => {
       const at = (n) => d.places[n]?.[0] || "";
       others = [...d.places.map(([name, kind]) => ({ name, kind, rank: 0, url: placeUrl(name) })),
         ...d.units.map(([id, name, place, boss]) => ({ id, name, kind: boss ? "Boss" : "Unit", rank: boss ? 1 : 2, url: `/db/unit/#${id}`, where: at(place) })),
         ...d.bosses.map(([name, place]) => ({ name, kind: "Boss", rank: 1, url: placeUrl(at(place)), where: at(place) })),
         ...d.objects.map((name) => ({ name, kind: "Object", rank: 4, url: `/db/?q=${encodeURIComponent(name)}` }))];
-      for (const x of others) x.low = plain(x.name);
+      for (const x of others) {
+        x.low = plain(x.name);
+        const s = x.kind === "Unit" || x.kind === "Object" || !Object.hasOwn(short, x.name) ? [] : short[x.name].split(" ");
+        x.short = s.filter((w) => w[0] !== "+"); x.extra = s.filter((w) => w[0] === "+").map((w) => w.slice(1));
+      }
     }).catch(() => { others = null; loading = null; });
   // "Archmage's Robe" is found with "archmages robe", "Stratholme (Live)" with "live strat": every word, any order
   const plain = (s) => String(s).toLowerCase().replace(/['’`()]/g, "");
   const LIMITS = { item: 6, place: 4, unit: 6, object: 2 };
+  const isShort = (x, w, whole) => !!x.short?.some((s) => s === w || (!whole && w.length > 2 && s.startsWith(w)));
+  const fitter = (words, whole) => (x) => { const rest = words.filter((w) => !x.low.includes(w) && !isShort(x, w, whole)); return rest.length < words.length && rest.every((w) => x.extra?.includes(w)); };
+  // Places meant by a complete short name ("ubrs", "dm west"; not "cross" for crossroads), for the filters on /db/ and /db/units/; [] until loadOthers() is done
+  function shortPlaces(term) {
+    const words = plain(term).trim().split(/\s+/).filter(Boolean), fits = fitter(words, true);
+    return (others || []).filter((x) => x.rank === 0 && fits(x) && !words.every((w) => x.low.includes(w))).map((x) => x.name);
+  }
   // Items, units, places and objects with every word typed (or the ID): best match first, a few of each kind
   function find(term, max = 12) {
     const t = plain(term).trim(); if (!t) return [];
     list2 ??= Object.entries(items).map(([id, [n, q]]) => ({ id: +id, name: n, q, kind: "Item", rank: 3, url: `/item/#${id}`, low: plain(n) }));
     const words = t.split(/\s+/), left = { ...LIMITS };
-    const score = (x) => x.low === t || x.low === `the ${t}` || String(x.id) === t ? 0 : x.low.startsWith(t) || x.low.startsWith(`the ${t}`) ? 1 : ` ${x.low}`.includes(` ${t}`) ? 2 : words.every((w) => ` ${x.low}`.includes(` ${w}`)) ? 3 : 4;
-    return [...list2, ...(others || [])].filter((x) => String(x.id) === t || words.every((w) => x.low.includes(w)))
+    const fits = fitter(words);
+    const score = (x) => x.short?.includes(t) || x.low === t || x.low === `the ${t}` || String(x.id) === t ? 0 : x.low.startsWith(t) || x.low.startsWith(`the ${t}`) || words.some((w) => x.short?.includes(w)) ? 1 : ` ${x.low}`.includes(` ${t}`) ? 2 : words.every((w) => ` ${x.low}`.includes(` ${w}`)) ? 3 : 4;
+    return [...list2, ...(others || [])].filter((x) => String(x.id) === t || fits(x))
       .map((x) => ({ ...x, s: score(x) })).sort((a, b) => a.s - b.s || a.rank - b.rank || a.name.length - b.name.length || a.name.localeCompare(b.name))
       .filter((x) => left[x.kind === "Item" ? "item" : x.kind === "Object" ? "object" : x.kind === "Unit" || x.kind === "Boss" ? "unit" : "place"]-- > 0).slice(0, max);
   }
@@ -99,5 +113,5 @@ const Site = (() => {
   });
   input.addEventListener("blur", () => setTimeout(close, 150));
   box.addEventListener("mousedown", (e) => { const li = e.target.closest("[data-i]"); e.preventDefault(); if (li) open(found[+li.dataset.i]); });
-  return { ready, name, quality, sell, link, search, find, loadOthers, placeUrl, esc, getPrivate };
+  return { ready, name, quality, sell, link, search, find, shortPlaces, loadOthers, placeUrl, esc, getPrivate };
 })();
