@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The item database forever.lokiy.dev/db/: every item seen in the approved uploads, for site/db/ and the item pages.
+"""The item database forever.lokiy.dev/db/: every item and unit seen in the approved uploads, for site/db/ and the item pages.
 
     python3 build_db.py [data dir] [web folder, /var/www/forever/db]
 
@@ -9,6 +9,8 @@ lists in <data dir>/db-wanted.json; run that, then this again). Writes <web fold
 
     items.json       one row per item for the list and its filters (columns: "cols")
     item/<n>.json    n = item id % 64: {id: tooltip lines, sources, who got it, what became of it, latest records}
+    units.json       one row per unit (mob) for the unit list (columns: "cols")
+    unit/<n>.json    n = unit id % 64: {id: kills, where, every drop with its counts, what gathering gave, latest drops}
 
 They are built in a staging folder next to the data dir's files, then copied over with rsync: unchanged files stay as they
 are and the live folder is complete at every moment. Nothing private goes in: no prices, sales or stock (TSM's).
@@ -17,6 +19,7 @@ What counts as one record of an item:
 - a corpse, chest or other loot window it was in ("dropped"), or a gather that gave it;
 - a loot chat line ("X receives loot") nobody's window explains: another group member opened that corpse, or the addon
   didn't see where it came from. A line within PAIR_BEFORE / PAIR_AFTER seconds of a window with the item is that drop.
+  When handed_out.py (through build_site.build()) could tell which boss handed it out, it's a drop of that boss.
 Crafting ("You create") is counted apart. "Who got it" comes from the chat lines.
 """
 import collections
@@ -25,6 +28,7 @@ import hashlib
 import json
 import os
 import pickle
+import re
 import shutil
 import subprocess
 import sys
@@ -33,16 +37,18 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ARGS, sys.argv = sys.argv, sys.argv[:1]  # build_site.py reads its own paths from the command line
 import build_site  # noqa: E402
+import handed_out  # noqa: E402
 import item_stats  # noqa: E402
 from luadata import Parser, as_list  # noqa: E402
 sys.argv = ARGS
 
-PAIR_BEFORE, PAIR_AFTER = 10, 180  # a group roll is decided up to a few minutes after the corpse was opened
+PAIR_BEFORE, PAIR_AFTER = handed_out.PAIR_BEFORE, handed_out.PAIR_AFTER  # a group roll is decided up to a few minutes after the corpse was opened
 FILES = 64
 LATEST = 60  # records kept per item
 PEOPLE = 40  # receivers listed per item
 COLS = ["id", "name", "q", "type", "section", "lv", "il", "slot", "bind", "cls", "stats", "icon", "seen", "made", "first", "last",
         "places", "kinds", "top", "people", "mine", "de", "srcs"]
+UNIT_COLS = ["id", "name", "lmin", "lmax", "type", "rank", "seen", "looted", "last", "places", "drops"]
 KINDS = ["Mob", "Chest or object", "Other loot", "Group loot", "Skinning", "Mining", "Herbalism", "Pick Pocketing", "Fishing",
          "Disenchanting", "Herbalism or Mining", "Skinning or Pick Pocketing", "Crafted"]
 MOB, OBJECT, OTHER, GROUP = KINDS[:4]
@@ -148,22 +154,92 @@ def collect(evs, links):
             r = min(near, key=lambda r: abs(e["t"] - r["t"]))
         else:
             r = {"t": e["t"], "kind": GROUP, "sid": None, "place": e.get("inst") or e.get("zone"), "inst": bool(e.get("inst")), "n": n, "at": e["id"]}
+            drop = e.get("drop") or {}
+            if drop.get("npc"):
+                r.update(kind=MOB, sid=drop["npc"], at=drop["g"], assumed=not drop["sure"])
             item(iid)["recs"].append(r)
         r["who"], r["into"] = who, build_site.de_of(links, e)
         got(iid, who, n)
     return items, opened
 
 
+def unit_facts(lns):
+    """What a unit's tooltip lines say: "Level 50 - 51 Humanoid (Elite)", or "Beast (Elite)" when Wowhead has no level yet"""
+    m = re.match(r"(?:Level (?:(\d+)(?: - (\d+))?|\?\?)\s*)?(.*?)\s*(?:\((\w[\w ]*)\))?$", lns[0]) if lns else None
+    if not m:
+        return 0, 0, "", ""
+    low, high, kind, rank = m.groups()
+    return int(low or 0), int(high or low or 0), kind, "" if rank in (None, "Normal") else rank
+
+
+def units(evs, site, items, names, wow):
+    """(units.json, {unit id: details}): every mob killed, looted, skinned or pickpocketed. Call it after build_site.build():
+    that names the dungeon parts in evs. Chances are times / looted, as on the item pages."""
+    at, last, drops_at, latest = {}, {}, {}, {}
+    for e in evs:
+        drop = e.get("drop") or {}
+        if drop.get("npc"):  # a boss nobody opened is known by what it handed out
+            last[drop["npc"]] = max(last.get(drop["npc"], 0), e["t"])
+            at.setdefault(drop["npc"], {}).setdefault((e.get("inst") or e.get("zone"), bool(e.get("inst"))), set()).add(drop["g"])
+        npc = e.get("npc")
+        if not npc or not (e["type"] in ("kill", "death") or (e["type"] == "loot" and e.get("src") == "mob")):
+            continue
+        last[npc] = max(last.get(npc, 0), e["t"])
+        spot = (e.get("inst") or e.get("zone"), bool(e.get("inst")))
+        if spot[0]:
+            at.setdefault(npc, {}).setdefault(spot, set()).add(e.get("g") or e["id"])
+    for iid, i in items.items():
+        for r in i["recs"]:
+            if r["kind"] == MOB:
+                drops_at[r["sid"], iid] = max(drops_at.get((r["sid"], iid), 0), r["t"])
+                latest.setdefault(r["sid"], []).append((r["t"], iid, r["who"], r["n"], r["place"], r["inst"], bool(r.get("assumed"))))
+    quality = {i["id"]: i["q"] for i in site["items"]}
+    wow_items = wow.get("item") or {}
+
+    def item(d):  # [id, quality, times, count, icon]
+        w = wow_items.get(str(d["id"])) or {}
+        q = d["q"] if d["q"] is not None else quality.get(d["id"])
+        return [d["id"], q if q is not None else w.get("q"), d["times"], d["count"], w.get("i")]
+
+    gathered = {}
+    for g in site["gathering"]:
+        if g["source"]["kind"] == "npc":
+            gathered.setdefault(g["source"]["id"], []).append([g["skill"], g["times"], [item(d) for d in g["items"]]])
+    all_units = {m["id"]: m for m in site["mobs"]}
+    for npc in gathered:
+        all_units.setdefault(npc, {"id": npc, "name": None, "seen": 0, "kills": 0, "corpses": 0, "empty": 0, "copper": 0, "drops": []})
+    shared = collections.Counter(names.get(npc) for npc in all_units)
+    bosses = {b["name"]: b for b in site["bosses"]}
+    rows, details, places = [], {}, {}
+    for npc, m in sorted(all_units.items()):
+        lns = ((wow.get("unit") or {}).get(str(npc)) or {}).get("l") or []
+        low, high, kind, rank = unit_facts(lns)
+        name = names.get(npc)
+        spots = sorted(((p, inst, len(g)) for (p, inst), g in at.get(npc, {}).items()), key=lambda s: (-s[2], s[0]))
+        drops = [item(d) + [drops_at.get((npc, d["id"]), 0), d.get("assumed", 0)] for d in m["drops"]]
+        drops.sort(key=lambda d: (-(d[1] or 0), -d[2], d[0]))
+        rows.append([npc, name, low, high, kind, rank, m["seen"], m["kills"], last.get(npc, 0),
+                     [places.setdefault(p, len(places)) for p, _, _ in spots], [d[0] for d in drops]])
+        b = bosses.get(name) if name and shared[name] == 1 else None
+        details[npc] = {"name": name, "lv": [low, high], "type": kind, "rank": rank, "more": lns[1:], "seen": m["seen"], "looted": m["kills"],
+                        "corpses": m["corpses"], "empty": m["empty"], "copper": m["copper"], "last": last.get(npc, 0), "places": spots, "drops": drops,
+                        "gathered": gathered.get(npc, []), "recs": sorted(latest.get(npc, []), key=lambda r: (-r[0], r[1], r[2] or ""))[:LATEST],
+                        "recsAll": len(latest.get(npc, [])),
+                        "boss": {"kills": b["kills"], "wipes": b["wipes"], "best": b["bestSecs"]} if b else None}
+    return {"updated": site["updated"], "cols": UNIT_COLS, "places": list(places), "units": rows}, details
+
+
 def build(evs, info, wow):
-    """(rows for items.json, {item id: details}, ids to look up)"""
+    """(items.json, {item id: details}, units.json, {unit id: details}, ids to look up)"""
     site = build_site.build(evs, info)  # also gives every record its dungeon part's name (Stratholme's two sides)
     links = build_site.disenchant_links([e for e in evs if e["type"] != "death"])
     items, opened = collect(evs, links)
     kills = {m["id"]: m["kills"] for m in site["mobs"]}
     names = {m["id"]: m["name"] for m in site["mobs"] if m["name"]}
     names.update({int(k): v for k, v in wow.get("npc", {}).items() if v})
+    names.update({int(k): v["n"] for k, v in wow.get("unit", {}).items() if v})
     objects = {int(k): v for k, v in wow.get("object", {}).items() if v}
-    places, kinds, types, sections, sources, npcs = [], [], [k for k, _ in item_stats.TYPES], [], {}, {}
+    places, kinds, types, sections, sources = [], [], [k for k, _ in item_stats.TYPES], [], {}
 
     def index(lst, value):
         if value not in lst:
@@ -197,7 +273,6 @@ def build(evs, info, wow):
             s["places"][r["place"], r["inst"]] += 1
             if r["kind"] == MOB:
                 s.update(npc=r["sid"], name=names.get(r["sid"]), of=max(kills.get(r["sid"], 0), 0))
-                npcs[r["sid"]] = names.get(r["sid"])
             elif r["kind"] == OBJECT or (r["kind"] in ("Mining", "Herbalism", "Herbalism or Mining") and r["sid"]):
                 s.update(obj=r["sid"], name=objects.get(r["sid"]))
             elif r["kind"] in ("Skinning", "Pick Pocketing", "Skinning or Pick Pocketing") and r["sid"]:
@@ -229,14 +304,15 @@ def build(evs, info, wow):
                         "gave": sorted(i["gave"].items(), key=lambda kv: -kv[1]), "made": i["made"], "makes": i["makes"], "makers": sorted(i["makers"]),
                         "recs": [[r["t"], r["who"], r["kind"], r["sid"] if r["kind"] in (MOB, OBJECT) else None,
                                   (names if r["kind"] == MOB else objects).get(r["sid"]) if r["kind"] in (MOB, OBJECT) else None,
-                                  r["place"], r["inst"], r["n"], r["into"]] for r in recs[:LATEST]]}
+                                  r["place"], r["inst"], r["n"], r["into"], bool(r.get("assumed"))] for r in recs[:LATEST]]}
     index_json = {"updated": site["updated"], "uploaders": site["uploaders"], "cols": COLS, "types": item_stats.TYPES, "sections": sections,
                   "classes": item_stats.CLASSES, "stats": item_stats.STAT_LABELS, "places": places, "kinds": kinds, "srcs": list(sources), "items": rows}
-    wanted = {"item": sorted(set(items) | {x for i in items.values() for x in i["gave"]}), "npc": sorted(npcs),
+    unit_json, unit_details = units(evs, site, items, names, wow)
+    wanted = {"item": sorted(set(items) | {x for i in items.values() for x in i["gave"]}), "unit": sorted(unit_details),
               "object": sorted({s["obj"] for d in details.values() for s in d["src"] if s.get("obj")})}
     if wrong:
         print(f"disenchants left out, the item can't be disenchanted: {wrong}")
-    return index_json, details, wanted
+    return index_json, details, unit_json, unit_details, wanted
 
 
 def write(path, data):
@@ -244,13 +320,14 @@ def write(path, data):
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
 
-def publish(index_json, details, stage, live):
+def publish(index_json, details, unit_json, unit_details, stage, live):
     """Everything into the staging folder, then only what changed over to the live one, each file moved in whole"""
     shutil.rmtree(stage, ignore_errors=True)
-    os.makedirs(os.path.join(stage, "item"))
-    write(os.path.join(stage, "items.json"), index_json)
-    for n in range(FILES):
-        write(os.path.join(stage, "item", f"{n}.json"), {i: d for i, d in details.items() if i % FILES == n})
+    for name, rows, each in (("item", index_json, details), ("unit", unit_json, unit_details)):
+        os.makedirs(os.path.join(stage, name))
+        write(os.path.join(stage, f"{name}s.json"), rows)
+        for n in range(FILES):
+            write(os.path.join(stage, name, f"{n}.json"), {i: d for i, d in each.items() if i % FILES == n})
     os.makedirs(live, exist_ok=True)
     # not -a: that sets a new time on unchanged files too, and browsers would fetch them again
     subprocess.run(["rsync", "-r", "--checksum", "--delay-updates", "--delete-after", stage + "/", live + "/"], check=True)
@@ -271,14 +348,14 @@ def main():
     info = {}
     evs = sorted(build_site.events(info).values(), key=lambda e: e["t"])
     build_site.Parser.tidy()
-    index_json, details, wanted = build(evs, info, wow)
+    index_json, details, unit_json, unit_details, wanted = build(evs, info, wow)
     write(os.path.join(data, "db-wanted.json.tmp"), wanted)
     os.replace(os.path.join(data, "db-wanted.json.tmp"), os.path.join(data, "db-wanted.json"))
     if not details:
         sys.exit("no items in the uploads: nothing published")
-    publish(index_json, details, os.path.join(data, "db-stage"), os.path.join(web, "data"))
+    publish(index_json, details, unit_json, unit_details, os.path.join(data, "db-stage"), os.path.join(web, "data"))
     left = sum(1 for kind, ids in wanted.items() for i in ids if str(i) not in (wow.get(kind) or {}))
-    print(f"item database: {len(details)} items, {left} lookups to do, {time.time() - began:.0f} s")
+    print(f"item database: {len(details)} items, {len(unit_details)} units, {left} lookups to do, {time.time() - began:.0f} s")
 
 
 if __name__ == "__main__":

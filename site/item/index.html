@@ -94,7 +94,7 @@ const PLACES = { bag: "in bags", bank: "in the bank", mail: "in the mail", aucti
 const chars = () => [...(D.data?.characters || []), ...(D.data?.addon?.characters || []), ...(L.data?.players || [])];
 const who = (n) => { const c = chars().find((x) => first(x.name) === first(n)); return `<span style="color:${CLASS[c?.class] || "inherit"}">${esc(first(n))}</span>`; };
 const person = (n) => { const c = chars().find((x) => first(x.name) === n); return `<span style="color:${CLASS[c?.class] || "inherit"}">${esc(n)}</span>`; };  // the whole name: others have two
-const npc = (m) => `<a href="${WOWHEAD}/npc=${m.id}"${m.name ? ' data-wh-rename-link="false"' : ""}>${esc(m.name || `NPC ${m.id}`)}</a>`;
+const npc = (m) => `<a href="/db/unit/#${m.id}">${esc(m.name || `NPC ${m.id}`)}</a>`;  // its own page links to Wowhead
 const place = (n, inst) => inst ? `<a href="/#instances:${encodeURIComponent(n)}">${esc(n)}</a>` : esc(n);
 const recipe = (r) => `<a href="/crafting/#recipe-${r.spell}" data-wowhead="spell=${r.spell}&amp;domain=forever" data-wh-rename-link="false" data-wh-icon-size="none">${esc(r.name)}</a>`;
 
@@ -149,9 +149,9 @@ function drops() {
     .sort((a, b) => b[3] - a[3]);
   const de = (L.data?.gathering || []).flatMap((g) => g.skill === "Disenchanting" ? (g.from || []).filter((f) => f.id === id) : [])
     .flatMap((f) => f.got.map((i) => [Site.link(i.id, { q: i.q }), i.count, f.times]));
-  const seen = dbItem()?.recs.map(([t, n, kind, sid, name, where, inst, count, into]) => [(n ? person(n) : '<span class="small">not recorded</span>') + (count > 1 ? ` <span class="small">×${count}</span>` : "")
+  const seen = dbItem()?.recs.map(([t, n, kind, sid, name, where, inst, count, into, assumed]) => [(n ? person(n) : '<span class="small">not recorded</span>') + (count > 1 ? ` <span class="small">×${count}</span>` : "")
       + (into ? `<br><span class="small">disenchanted into ${into.map((i) => `${i.count} ${Site.link(i.id)}`).join(", ")}</span>` : ""),
-    [kind === "Mob" ? npc({ id: sid, name }) : kind === "Chest or object" ? esc(name || "object") : kind === "Group loot" || kind === "Other loot" ? "" : esc(kind), where ? place(where, inst) : ""].filter(Boolean).join(" · "), when(t)]);
+    [kind === "Mob" ? npc({ id: sid, name }) + (assumed ? ' <span class="small">(assumed)</span>' : "") : kind === "Chest or object" ? esc(name || "object") : kind === "Group loot" || kind === "Other loot" ? "" : esc(kind), where ? place(where, inst) : ""].filter(Boolean).join(" · "), when(t)]);
   const recent = seen || (L.data?.recent || []).filter((r) => r.id === id).map((r) => [who(r.who) + (r.count > 1 ? ` <span class="small">×${r.count}</span>` : ""),
     [r.npc ? npc({ id: r.npc, name: r.npcName }) : "", r.place ? place(r.place, r.inst) : ""].filter(Boolean).join(" · "), when(r.t)]);
   return table("mobs", "Dropped by", ["Mob", ["Dropped"], ["Chance"]], mobs.map((m) => [npc(m), `${m.times} / ${m.kills}`, pct(m.times, m.kills)]),

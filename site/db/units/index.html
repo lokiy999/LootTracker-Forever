@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Units · WoW Forever</title>
+<meta name="description" content="Every unit killed or looted in the loot uploads on WoW Forever: where it is, how often it was looted and what it dropped.">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/shared/site.css">
+<link rel="stylesheet" href="/db/db.css">
+</head>
+<body>
+<script src="/shared/site.js"></script>
+<main>
+  <section class="intro"><h1>Units</h1><p class="tabs"><a href="/db/">Items</a><a href="/db/units/" aria-current="page">Units</a></p>
+    <p class="muted">Every unit killed or looted in the uploads, and what it dropped. The address keeps your filters. <span id="updated"></span></p></section>
+  <form id="filters" class="card filters loading" autocomplete="off">
+    <label class="f-name">Name, place or drop<input name="q" type="search" placeholder="Unit name or ID, where it is, or an item it dropped"></label>
+    <label>Seen in<select name="place"></select></label>
+    <label>Type<select name="type"></select></label>
+    <label>Rank<select name="rank"></select></label>
+    <label>Looted<select name="min"><option value="">Any number of times</option><option value="1">At least once</option><option value="10">10 times or more</option><option value="50">50 times or more</option></select></label>
+    <div class="f-actions"><button type="button" id="reset">Reset all</button></div>
+  </form>
+  <div id="results-top" class="results-head"><strong id="count" role="status">Loading…</strong><div class="pager"></div></div>
+  <div class="table-wrap"><table id="results-table" class="results"></table></div>
+  <div class="results-foot"><div class="pager"></div></div>
+  <p class="muted small">Killed = every kill seen in the uploads, also by others in the group. Looted = corpses opened; drop chances are out of these. A few players' own uploads: a unit looted fewer than 10 times says little about its chances.</p>
+</main>
+<footer>Unit details from <a href="https://www.wowhead.com/forever">Wowhead Forever</a>. Not affiliated with Blizzard.</footer>
+<script>const whTooltips = { colorLinks: false, iconizeLinks: false, renameLinks: false };</script>
+<script src="https://wow.zamimg.com/js/tooltips.js" async></script>
+<script src="/db/units/units.js"></script>
+</body>
+</html>

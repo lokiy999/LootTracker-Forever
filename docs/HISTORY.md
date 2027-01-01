@@ -813,3 +813,21 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Compared on all 90,225 records: 44 moved, all from Undead to Live, all within two minutes of Balnazzar; 33 of 35 instances
   the same; the five drops are in Live's drop list, without a boss; Gandling still 11 helms in 11 kills. One more of Dathrohan's Correspondence counts as his (his kill and the
   chat line are now on the same side). Tests: `server/test_sides.py`, `server/test_handed_out.py`.
+
+## 2027-01-01: Unit pages, and handed-out boss drops in the database
+- Lokiy's idea and OK: click a unit and see everything it dropped. Compared first with the Vanilla+ database's NPC pages: the same
+  facts, but by NPC ID from the start (no name matching), one basis for every chance, and no vendors, quests or tactics (not in
+  the uploads).
+- **`/db/unit/#<NPC id>`** (`site/db/unit/`): level, type and rank, kills, times looted, money, places, the boss fight's record, every
+  drop with its chance, and the latest 60 drops with who got them. Chances from fewer than 10 kills are grey, with a note; a unit
+  nobody looted says so instead of showing an empty list.
+- **`/db/units/`** (`site/db/units/`): the searchable list: name, place or an item it dropped; filters for place, type, rank and times looted.
+- Unit names in the item list and on the item pages open the unit page; Wowhead is linked from there. The loot page still links
+  to Wowhead.
+- `server/build_db.py`: `units()` writes `data/units.json` and `data/unit/<id % 64>.json` from the same `build_site.build()` as the loot page, in
+  the existing cron step. `server/wowhead_details.py`: new kind "unit" (the tooltip's lines: level, type, rank, family); it fills the
+  old "npc" names along with it, which `build_site.py` reads.
+- `collect()` reads `e["drop"]` (`handed_out.py`): an item a boss handed out before its corpse was opened is that boss's drop, no longer group
+  loot. Assumed ones say so, on the unit page and under "Seen dropping".
+- Checked against `loot.json`: all 1,657 units (kills, times looted, every drop) and all 5,535 mob / item counts are the same; Darkmaster
+  Gandling has 11 helms in 11 kills.

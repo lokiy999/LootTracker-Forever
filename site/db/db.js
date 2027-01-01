@@ -107,7 +107,7 @@
       : `<thead><tr>${[...COLUMNS, ...extra.map((k) => [k, label(k), ""]), ...SEEN].map(th).join("")}</tr></thead><tbody>${list.slice(pageNo * PER_PAGE, (pageNo + 1) * PER_PAGE).map((i) =>
         `<tr><td class="l wrap"><a class="item q${i.q}" href="/item/#${i.id}" data-wowhead="item=${i.id}&amp;domain=forever"><img class="icon-s" src="${icon(i.icon)}" alt="" loading="lazy" width="18" height="18"><span>${esc(i.name)}</span></a></td>
         <td class="hide-s">${i.lv || ""}</td><td class="hide-s">${i.il || ""}</td><td class="l hide-s muted">${esc(i.section)}</td>${extra.map((k) => `<td>${i.stats[k] ?? ""}</td>`).join("")}
-        <td>${i.seen ? i.seen.toLocaleString("en") : i.made ? `<span class="muted">made ${i.made.toLocaleString("en")}</span>` : ""}</td><td class="l wrap">${esc(i.topText)}${chance(i)}${via(i, q)}</td><td>${day(i.last)}</td><td class="hide-s">${day(i.first)}</td></tr>`).join("")}</tbody>`;
+        <td>${i.seen ? i.seen.toLocaleString("en") : i.made ? `<span class="muted">made ${i.made.toLocaleString("en")}</span>` : ""}</td><td class="l wrap">${i.top && i.top[4] ? `<a class="unit" href="/db/unit/#${i.top[4]}">${esc(i.topText)}</a>` : esc(i.topText)}${chance(i)}${via(i, q)}</td><td>${day(i.last)}</td><td class="hide-s">${day(i.first)}</td></tr>`).join("")}</tbody>`;
     for (const el of document.querySelectorAll(".pager")) el.innerHTML = pages < 2 ? "" : `<button type="button" data-page="${pageNo - 1}"${pageNo ? "" : " disabled"}>&larr; Prev</button>
       <span class="muted">Page ${pageNo + 1} of ${pages}</span><button type="button" data-page="${pageNo + 1}"${pageNo < pages - 1 ? "" : " disabled"}>Next &rarr;</button>`;
   }
