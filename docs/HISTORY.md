@@ -910,5 +910,5 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   unless Lokiy sold one in the last 30 days (agreed with the LootTracker chat).
 - A typed price stays until its field is emptied; before, any newer upload replaced it.
 - TSM's terms ask for a credit with a link where prices show, and no bulk copies: still signed in only, never in a public file.
-- `craft/server.py` changed: it needs one restart of forever-craft. Until then the pages keep using CraftProfit's prices.
+- `craft/server.py` changed: forever-craft restarted the same day (Lokiy's OK); the live pages checked signed in.
 - Tests: new `craft/test_tsm_prices.py`.
