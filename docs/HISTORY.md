@@ -922,4 +922,9 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 ## 2027-01-02: No more Wowhead Looter uploads
 - Lokiy doesn't need them. Measured first: a build without the three approved files gives the same loot.json, and Lokiy's is the
   only upload code. The page and `validate.py` refuse them with a message; nothing was deleted, the converter stays in git.
-- Combat logs stay for now: they are the only source for dungeon mobs nobody looted (1,884 deaths, five dungeons).
+- Combat logs stayed until the next entry: they are the only source for dungeon mobs nobody looted (1,884 deaths, five dungeons).
+
+## 2027-01-02: No more combat log uploads
+- Lokiy's yes, knowing what it costs: new dungeon and raid runs count only looted mobs (so since 29 November, the last log).
+- Only the upload page changed. The six approved logs and their kill counts stay, and so does all the code (`combatlog.js`,
+  `validate.py`, `match_deaths`). To bring it back: the page before this commit.

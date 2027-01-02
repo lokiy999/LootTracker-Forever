@@ -73,7 +73,7 @@
 
   <form class="card" id="form">
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".lua,.txt" multiple>
+      <input type="file" id="file" accept=".lua" multiple>
       <span><b>Click to choose files</b>, or drop them here</span>
     </label>
     <ul class="files" id="files" aria-live="polite"></ul>
@@ -92,8 +92,7 @@
     </ol>
     <h2 class="next">Loot, for everyone with a code</h2>
     <table><thead><tr><th>File</th><th>Gives</th><th>Newest here</th></tr></thead><tbody>
-      <tr><td><b>LootTrackerForever.lua</b></td><td>loot, kills, runs, mounts and pets, known recipes and levels<div class="small">Open a profession's window once after learning something.</div></td><td id="age-loot">–</td></tr>
-      <tr><td><b>WoWCombatLog….txt</b></td><td>which mobs died in dungeons</td><td></td></tr></tbody></table>
+      <tr><td><b>LootTrackerForever.lua</b></td><td>loot, kills, runs, mounts and pets, known recipes and levels<div class="small">Open a profession's window once after learning something.</div></td><td id="age-loot">–</td></tr></tbody></table>
     <h2 class="next">Crafting, for Lokiy only</h2>
     <table><thead><tr><th>File</th><th>Gives</th><th>Last upload <a href="#" id="ages-show" title="Asks for the admin password">show</a></th></tr></thead><tbody>
       <tr><td><b>TradeSkillMaster.lua</b></td><td>sales, purchases, stock, gold<div class="small">From every computer you play on: rows already here are skipped.</div></td><td id="age-tsm">–</td></tr></tbody></table>
@@ -103,18 +102,11 @@
     <details><summary>After a loot upload</summary>
       <p>Lokiy checks other players' uploads before they show up on the site. Once a file says it's safe on the server, you can
         clear your data in game with <code>/ltf reset confirm</code> so it stays small. Your next upload then only holds what's new.</p></details>
-    <details><summary>Combat logs</summary>
-      <p>In dungeons the game hides from addons which mob died. Your combat log has it: choose
-        <code>World of Warcraft\_forever_\Logs\WoWCombatLog-….txt</code>. Your browser reads it here and sends only the mobs that died
-        to you or your group (which mob, when, where); everything else, other players' names included, stays on your PC.</p>
-      <p>LootTracker Forever doesn't switch combat logging on or off: that's up to you (<code>/combatlog</code>) or an addon like
-        Chronicle Companion. If Chronicle Sidekick moved your log, it's in <code>World of Warcraft\_forever_\ChronicleSidekick\</code>.</p></details>
     <details><summary>What is sent</summary>
       <p>Only the files you choose. They're checked as data and never run. A loot file holds your characters' names, what you looted,
         and the names of players you grouped with.</p></details>
   </div>
 </main>
-<script src="combatlog.js"></script>
 <script>
   "use strict";
   const $ = (id) => document.getElementById(id), MB = 1024 * 1024, MAX_MB = 32;
@@ -144,7 +136,7 @@
     { re: /^LootTrackerDB\s*=/m, label: "Vanilla+ LootTracker", bad: "This is the Vanilla+ LootTracker's file. Upload that one on lokiy.dev/loot/upload." },
     { re: /^wl[A-Za-z]\w*\s*=/m, label: "Wowhead Looter", bad: "No longer needed: your LootTracker Forever file has all of this. Upload that one instead." },
   ];
-  const LOG = { label: "Combat log: mob deaths", loot: true, log: true };
+  const LOG = { label: "Combat log", bad: "No longer needed: upload your LootTracker Forever file instead." };
   let list = [], busy = false;  // { file, kind, state: "" | "wait" | "ok" | "bad", say, summary }
 
   async function kindOf(file) {
@@ -188,19 +180,7 @@
   }
 
   async function sendLoot(x, code) {
-    let body = x.file;
-    if (x.kind.log) {
-      // Read here, on the PC: only the mobs that died to you or your group are sent (site/upload/combatlog.js)
-      let read;
-      try { read = await CombatLog.readFile(x.file, (p) => { x.say = `Reading your combat log on this PC… ${Math.round(p * 100)}%`; draw(); }); }
-      catch (e) { throw new Error("Your browser couldn't read that file."); }
-      const why = CombatLog.problem(read);
-      if (why) throw new Error(why);
-      body = new Blob([CombatLog.toLua(read)], { type: "text/plain" });
-      if (body.size > MAX_MB * MB) throw new Error("This combat log has too many mob deaths for one upload.");
-      x.say = "Uploading the mob deaths and checking them…"; draw();
-    }
-    const r = await fetch("/upload/api/upload", { method: "POST", headers: { "X-Upload-Code": code }, body });
+    const r = await fetch("/upload/api/upload", { method: "POST", headers: { "X-Upload-Code": code }, body: x.file });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || `Upload failed (${r.status}). Try again later.`);
     store.set(code);

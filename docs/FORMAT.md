@@ -116,6 +116,9 @@ every kill or looted corpse once, plus combat log deaths the addon has no record
 
 ## Combat log uploads (2026-11-29)
 
+**Not taken any more since 2027-01-02** (Lokiy): the upload page refuses them. The approved ones still count, and the reader
+(`site/upload/combatlog.js`), its checks and `match_deaths` stay. What follows is how they work.
+
 The upload page reads a `WoWCombatLog-*.txt` in the browser (`site/upload/combatlog.js`) and sends this instead of it:
 
 ```lua
