@@ -100,7 +100,7 @@ def call(path, body=None, headers=None):
 
 def main():
     data = tempfile.mkdtemp(prefix="forever-craft-test-")
-    env = {**os.environ, "FOREVER_CRAFT_DATA": data, "FOREVER_CRAFT_PORT": str(PORT)}
+    env = {**os.environ, "FOREVER_CRAFT_DATA": data, "FOREVER_CRAFT_PORT": str(PORT), "FOREVER_CRAFT_OLD_UPLOADS": "1"}
     proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=env)
     try:
         for _ in range(50):

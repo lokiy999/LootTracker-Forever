@@ -7,7 +7,7 @@ Only listens on localhost; Caddy forwards /craft/api/* to it:
                                  catalog.json) with Wowhead's average AH prices and the known vendor prices.
   GET  /craft/api/tsm            behind the /admin password (Caddy basic_auth on /craft/api/tsm*).
   POST /craft/api/tsm/upload     same password. Body = TradeSkillMaster.lua; its ledger rows are merged in.
-  POST /craft/api/tsm/craftprofit  same password. Body = CraftProfit.lua; its auction prices (market value, else
+  POST /craft/api/tsm/craftprofit  refused since 2027-01-02, like tradebook below (RETIRED). Was: same password. Body = CraftProfit.lua; its auction prices (market value, else
                                  lowest buyout, each with its scan time) replace older ones (craftprofit.py). Nothing
                                  else is kept from it; GET /craft/api/tsm returns them under "craftprofit". Only a
                                  backup since 2027-01-02: TSM's public prices, fetched by tsm_prices.py (cron), come
@@ -54,6 +54,11 @@ PORT = int(os.environ.get("FOREVER_CRAFT_PORT", "8768"))
 ORIGINS = set(os.environ.get("FOREVER_CRAFT_ORIGINS", "https://forever.lokiy.dev").split())
 STATIC = os.environ.get("FOREVER_CRAFT_STATIC")  # local testing only: also serve the site from this folder
 MAX_BYTES = 32 * 1024 * 1024
+# Uploads the site no longer takes (Lokiy, 2027-01-02). What came in before stays in use, and the reading code stays for if
+# they are ever needed again: FOREVER_CRAFT_OLD_UPLOADS=1 takes them (the tests do)
+RETIRED = {} if os.environ.get("FOREVER_CRAFT_OLD_UPLOADS") == "1" else {
+    "/craft/api/tsm/craftprofit": "CraftProfit.lua is no longer needed: the site gets Auction House prices from TradeSkillMaster by itself.",
+    "/craft/api/tsm/tradebook": "Tradebook.lua is no longer needed: recipes and levels come from your LootTracker Forever file."}
 lock = threading.Lock()
 
 SCHEMA = """
@@ -501,6 +506,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/craft/api/tsm/state":
             return self.save_state()
+        if self.path in RETIRED:  # the file is read first: a browser doesn't show an answer that comes while it still sends
+            return self.send(410, {"error": RETIRED[self.path]}) if self.upload_body() is not None else None
         if self.path == "/craft/api/tsm/craftprofit":
             return self.upload_craftprofit()
         if self.path == "/craft/api/tsm/tradebook":

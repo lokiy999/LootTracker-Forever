@@ -68,7 +68,14 @@ they go out only signed in (`GET /craft/api/tsm`, `tsmPrices`), and never into a
 item TSM has none for, or when TSM's files are over a day older than a CraftProfit scan, CraftProfit's. Nothing over 30 days
 old. A price typed on the crafting page comes first until its field is emptied; uploads no longer replace a typed price.
 
-## CraftProfit uploads (auction prices, the backup)
+## Uploads the site no longer takes: CraftProfit and Tradebook
+
+Lokiy uses neither addon any more (2027-01-02): the upload page doesn't list them, and the page and the service (`RETIRED` in
+`server.py`, answer 410) refuse their files with a message. What they brought in stays: the kept uploads, recipes and dates,
+and CraftProfit's prices for the few items TSM has none for, until those are 30 days old. The code that reads them stays too;
+`FOREVER_CRAFT_OLD_UPLOADS=1` in the service's environment takes the files again (the upload page's `KINDS` needs its routes back).
+
+## CraftProfit uploads (not taken any more)
 
 `POST /craft/api/tsm/craftprofit` with `CraftProfit.lua` from the same SavedVariables folder: the save file of the
 third-party addon CraftProfit (Vystery), whose AH scan sees every listing. `craftprofit.py` reads it as data and
@@ -85,7 +92,7 @@ CraftProfit writes the file packed (base 36, `packed = 2`, see `craftprofit.py`)
 that: a newer `packed` version or more than 2% entries in an unknown form refuse the upload with a message, and
 nothing is stored. Then update `craftprofit.py` from CraftProfit's `Core.lua` (`PackDB` / `UnpackDB`).
 
-## Tradebook uploads (known recipes)
+## Tradebook uploads (not taken any more)
 
 `POST /craft/api/tsm/tradebook` with `Tradebook.lua` from the same SavedVariables folder: the save file of the
 third-party addon Tradebook (tradebook.cc, MIT). `tradebook.py` takes each character's professions, levels, learned

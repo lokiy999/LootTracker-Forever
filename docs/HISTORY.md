@@ -912,3 +912,9 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - TSM's terms ask for a credit with a link where prices show, and no bulk copies: still signed in only, never in a public file.
 - `craft/server.py` changed: forever-craft restarted the same day (Lokiy's OK); the live pages checked signed in.
 - Tests: new `craft/test_tsm_prices.py`.
+
+## 2027-01-02: No more CraftProfit and Tradebook uploads
+- Lokiy uses neither addon any more. The upload page no longer lists them; choosing such a file says it's no longer needed, and
+  the crafting service refuses it too. Nothing was deleted: old uploads, recipes, dates and prices stay in use.
+- CraftProfit was the backup for prices: if TradeSkillMaster's files ever stop, the last good prices stay (up to 30 days).
+- The reading code stays in git, switched off (`RETIRED` in `craft/server.py`). Tests: new `craft/test_retired.py`.

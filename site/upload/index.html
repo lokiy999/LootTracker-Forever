@@ -97,9 +97,7 @@
       <tr><td><b>WoWCombatLog….txt</b></td><td>which mobs died in dungeons</td><td></td></tr></tbody></table>
     <h2 class="next">Crafting, for Lokiy only</h2>
     <table><thead><tr><th>File</th><th>Gives</th><th>Last upload <a href="#" id="ages-show" title="Asks for the admin password">show</a></th></tr></thead><tbody>
-      <tr><td><b>TradeSkillMaster.lua</b></td><td>sales, purchases, stock, gold<div class="small">From every computer you play on: rows already here are skipped.</div></td><td id="age-tsm">–</td></tr>
-      <tr><td><b>CraftProfit.lua</b></td><td>Auction House prices<div class="small">Not needed any more: the site gets these from <a href="https://tradeskillmaster.com">TradeSkillMaster</a> by itself. Still works as a backup.</div></td><td id="age-cp">–</td></tr>
-      <tr><td><b>Tradebook.lua</b></td><td>known recipes, levels, cooldowns<div class="small">Not needed any more: LootTracker Forever has these.</div></td><td id="age-tb">–</td></tr></tbody></table>
+      <tr><td><b>TradeSkillMaster.lua</b></td><td>sales, purchases, stock, gold<div class="small">From every computer you play on: rows already here are skipped.</div></td><td id="age-tsm">–</td></tr></tbody></table>
   </div>
 
   <div class="card">
@@ -133,7 +131,6 @@
 
   const when = (t) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const num = (n) => (typeof n === "number" ? n.toLocaleString("en") : "–");
-  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
   // Which file is which, by what's in it (the name can be anything). loot: needs the code; route: the crafting service,
   // behind the admin password.
@@ -142,10 +139,8 @@
       const parts = Object.entries(b.added).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
       return (parts.length ? `Added ${parts.join(", ")}` : "Nothing new, everything was already here")
         + (b.recipeDiffs?.length ? `. The game's recipes differ from the database: ${b.recipeDiffs.join("; ")}` : ""); } },
-    { re: /^CraftProfitDB\s*=/m, label: "CraftProfit: Auction House prices", route: "craftprofit",
-      ok: (b) => `${b.items} prices from the ${b.market} Auction House, scanned ${when(b.lastScan)}; ${b.updated} newer than what was here` },
-    { re: /^TradebookDB\s*=/m, label: "Tradebook: known recipes", route: "tradebook",
-      ok: (b) => `${Object.entries(b.characters).map(([n, p]) => `${n}: ${Object.entries(p).map(([k, v]) => `${v} ${k}`).join(", ")}`).join(" · ")}; ${b.added ? plural(b.added, "new recipe") : "no new recipes"}` },
+    { re: /^CraftProfitDB\s*=/m, label: "CraftProfit", bad: "No longer needed: the site gets Auction House prices from TradeSkillMaster by itself." },
+    { re: /^TradebookDB\s*=/m, label: "Tradebook", bad: "No longer needed: recipes and levels come from your LootTracker Forever file." },
     { re: /^LootTrackerForeverDB\s*=/m, label: "LootTracker Forever: loot", loot: true },
     { re: /^LootTrackerDB\s*=/m, label: "Vanilla+ LootTracker", bad: "This is the Vanilla+ LootTracker's file. Upload that one on lokiy.dev/loot/upload." },
     { re: /^wl[A-Za-z]\w*\s*=/m, label: "Wowhead Looter: loot", loot: true },
@@ -257,7 +252,7 @@
     try {
       const d = await Site.getPrivate();
       $("ages-show").hidden = true;
-      age("age-tsm", d.uploads?.[0]?.at); age("age-cp", d.craftprofit?.uploads?.[0]?.at); age("age-tb", d.tradebook?.[0]?.at);
+      age("age-tsm", d.uploads?.[0]?.at);
     } catch (e) { /* the dates stay empty */ }
   }
 
