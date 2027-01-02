@@ -122,7 +122,8 @@
     In dungeons the game hides from addons which mob died: there kills come from uploaded combat logs, where a player
     sent one, and otherwise from looted corpses. Gathering, disenchanting and crafting have their own tabs and never count as drops. Low counts mean
     little: check the numbers next to each rate.</p>
-  <footer>Item and NPC details from <a href="https://www.wowhead.com/forever">Wowhead</a>.
+  <footer>Item and NPC details from <a href="https://www.wowhead.com/forever">Wowhead</a>. Pricing data from
+    <a href="https://tradeskillmaster.com">TradeSkillMaster</a>.
     Not affiliated with Blizzard.</footer>
 </div>
 <script>const whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: true };</script>
@@ -209,28 +210,30 @@
   };
 
   // What a run was worth: its coins plus what your characters received, at today's prices. Only when signed in: the
-  // prices are private. An item counts at the better of the Auction House (CraftProfit's scan, else your latest sale, at
-  // most 30 days old, minus the 5% cut) and what a vendor pays.
-  const CUT = 0.95, PRICE_DAYS = 30, MIN_SECS = 600, MIN_KILLS = 10;
-  const VAL = { data: null, loading: false, error: null, ah: new Map(), runs: new Map(), scan: null };
+  // prices are private. An item counts at the better of the Auction House (Site.market: TSM's market value, else
+  // CraftProfit's scan; else your latest sale, else TSM's EU-wide value; at most 30 days old, minus the 5% cut) and what a
+  // vendor pays. TSM also prices loot hardly anyone buys: what sells in fewer than 1 in 10 auctions
+  // in the EU counts as vendor, unless you sold one yourself
+  const CUT = 0.95, PRICE_DAYS = 30, MIN_RATE = 0.1, MIN_SECS = 600, MIN_KILLS = 10;
+  const VAL = { data: null, loading: false, error: null, sold: new Map(), runs: new Map(), market: null, scan: null };
   async function loadValues() {
     const show = () => { if (data && tab === "instances") render(); };  // the other tabs show no values
     VAL.loading = true; VAL.error = null; show();
     try {
       const d = await Site.getPrivate(), since = Date.now() / 1000 - PRICE_DAYS * 86400;
-      VAL.ah.clear(); VAL.runs.clear();
+      VAL.sold.clear(); VAL.runs.clear();
       const last = new Map();
       for (const r of d.ledger?.sales || []) {  // TSM saves an auction sale after the cut
         const id = +String(r.itemString || "").split(":")[1];
-        if (id && r.source === "Auction" && r.time >= since && r.time > (last.get(id) || 0)) { last.set(id, r.time); VAL.ah.set(id, r.price); }
+        if (id && r.source === "Auction" && r.time >= since && r.time > (last.get(id) || 0)) { last.set(id, r.time); VAL.sold.set(id, r.price); }
       }
-      for (const [id, p] of Object.entries(d.craftprofit?.prices || {})) if (p[3] >= since) VAL.ah.set(+id, p[0] * CUT);
-      VAL.scan = d.craftprofit?.lastScan || null; VAL.data = d;
+      VAL.market = Site.market(d); VAL.scan = VAL.market.updated || d.craftprofit?.lastScan || null; VAL.data = d;
     } catch (e) { VAL.error = e.message || "Couldn't reach the server."; }
     VAL.loading = false; show();
   }
   function itemValue(id) {
-    const ah = VAL.ah.get(id) || 0, vendor = Site.sell(id) || 0;
+    const eu = VAL.market.eu(id), sells = !eu || eu.rate == null || eu.rate >= MIN_RATE || VAL.sold.has(id), vendor = Site.sell(id) || 0;
+    const p = VAL.market.get(id), ah = !sells ? 0 : p ? p.price * CUT : VAL.sold.get(id) ?? (eu ? eu.price * CUT : 0);
     return ah > vendor ? { each: ah, ah: true } : { each: vendor, ah: false };
   }
   // The items your characters kept: a disenchanted one is gone and its shards count; shards of an item that wasn't from
@@ -280,7 +283,8 @@
       ${rows.length > 8 ? `<button class="more" data-act="allworth">${INST.allWorth ? "Show fewer" : `Show all ${rows.length}`}</button>` : ""}
       <p class="small">Your coins plus what your characters received, at the better of the Auction House price (minus the 5% cut) and what a vendor pays.
         Auction prices are what others ask, so gear may sell for less or not at all. Typical = the middle run, over runs of at least 10 minutes and ${MIN_KILLS} kills;
-        instances with fewer than 3 are dimmed.${VAL.scan ? ` <span${old ? ' class="old"' : ""}>Prices scanned ${when(VAL.scan)}.</span>` : ""}</p></div>`;
+        instances with fewer than 3 are dimmed.${VAL.scan ? ` <span${old ? ' class="old"' : ""}>Prices from ${when(VAL.scan)}.</span>` : ""}
+        ${VAL.market.updated ? 'Items that rarely sell count at their vendor price. Pricing data from <a href="https://tradeskillmaster.com">TradeSkillMaster</a>.' : ""}</p></div>`;
   }
 
   // Instances: a card each with its runs, loot per run, bosses, most killed mobs, and every run on its own

@@ -89,3 +89,12 @@ if [ -e "$TM/tables.json" ] && ! pgrep -f "wowhead_details.py [0-9]+ $TM\$" >/de
 		echo "$(date -u '+%F %T') transmog build failed" >>"$LOG"
 	fi
 fi
+
+# Auction House prices: TradeSkillMaster's free public files (craft/tsm_prices.py). It asks at most once an hour, downloads only
+# what changed, and keeps the last good prices when something is wrong. Last, so a slow answer can't hold up anything above
+# (Lokiy's OK, 2027-01-02)
+if [ -d "$CRAFT" ]; then
+	N=$(timeout 60 python3 /home/lokiy/forever/craft/tsm_prices.py 2>>"$LOG") || N="${N:-TSM prices failed}"
+	[ -n "$N" ] && echo "$(date -u '+%F %T') $N" >>"$LOG"
+fi
+exit 0

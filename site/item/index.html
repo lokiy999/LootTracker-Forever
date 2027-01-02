@@ -63,7 +63,7 @@
   <header><h1 id="name">Item</h1><p class="sub" id="sub"></p></header>
   <main id="view"><div class="card empty">Loading…</div></main>
   <footer>Item details from <a href="https://www.wowhead.com/forever">Wowhead Forever</a>, recipes also from
-    <a href="https://tradebook.cc">Tradebook</a>. Not affiliated with Blizzard.</footer>
+    <a href="https://tradebook.cc">Tradebook</a>. Pricing data from <a href="https://tradeskillmaster.com">TradeSkillMaster</a>. Not affiliated with Blizzard.</footer>
 </div>
 <script>const whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: true };</script>
 <script src="https://wow.zamimg.com/js/tooltips.js" async></script>
@@ -190,12 +190,15 @@ const itemOf = (r) => +String(r.itemString || "").split(":")[1] || 0;
 function trade() {
   if (!T.data) return `<h2>Prices and sales</h2><div class="card empty">${T.loading ? "Loading…" : T.error ? `<span class="err">${esc(T.error)}</span><br>` : "Your prices, sales and stock are behind the admin password."}
     ${T.loading ? "" : '<div style="margin-top:10px"><button data-act="signin">Sign in</button></div>'}</div>`;
-  const cp = T.data.craftprofit?.prices?.[id], sales = (T.data.ledger.sales || []).filter((r) => itemOf(r) === id), buys = (T.data.ledger.buys || []).filter((r) => itemOf(r) === id);
+  const market = Site.market(T.data), p = market.get(id), eu = market.eu(id), sales = (T.data.ledger.sales || []).filter((r) => itemOf(r) === id), buys = (T.data.ledger.buys || []).filter((r) => itemOf(r) === id);
   const n = (rows) => rows.reduce((t, r) => t + r.quantity * r.n, 0), money = (rows) => rows.reduce((t, r) => t + r.price * r.quantity * r.n, 0);
   const box = (value, label) => `<div class="bigstat"><div class="n">${value}</div><div class="l">${label}</div></div>`;
   const ah = sales.filter((r) => r.source === "Auction"), vendor = sales.filter((r) => r.source === "Vendor"), last = (rows) => Math.max(...rows.map((r) => r.time));
   const boxes = [
-    cp ? box(fmt(cp[0]), `Auction House, ${cp[1] === "mv" ? "market value" : "lowest buyout"}, scanned ${when(cp[3])}`) : "",
+    p ? box(fmt(p.price), p.kind === "tsm" ? `Auction House, market value, TradeSkillMaster, ${when(p.time)}` : `Auction House, ${p.kind === "mv" ? "market value" : "lowest buyout"}, CraftProfit scan, ${when(p.time)}`) : "",
+    p?.kind === "tsm" ? box(p.min ? fmt(p.min) : "none", p.min ? "lowest buyout then" : "listed on your Auction House then") : "",
+    !p && eu ? box(fmt(eu.price), "market value across the EU, TradeSkillMaster; none seen on your Auction House") : "",
+    eu?.perDay != null ? box(eu.perDay >= 10 ? Math.round(eu.perDay).toLocaleString("en") : eu.perDay.toFixed(1), `sold a day across the EU${eu.rate == null ? "" : `; ${Math.round(Math.min(1, eu.rate) * 100)}% of auctions sell`}`) : "",
     ah.length ? box(fmt(money(ah) / n(ah)), `received each, ${n(ah).toLocaleString("en")} sold on the AH, last ${when(last(ah))}`) : "",
     vendor.length ? box(fmt(money(vendor) / n(vendor)), `each, ${n(vendor).toLocaleString("en")} sold to vendors`) : "",
     buys.length ? box(fmt(money(buys) / n(buys)), `paid each, ${n(buys).toLocaleString("en")} bought, last ${when(last(buys))}`) : ""].join("");

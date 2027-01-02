@@ -26,6 +26,24 @@ const Site = (() => {
     try { if (!signedIn()) localStorage.setItem(CRAFT_KEY, JSON.stringify({ ...saved(), tsmSignedIn: true })); } catch { /* not remembered */ }
     return d;
   }
+  // Auction House prices from the private data d: TSM's public files for EU Normal Horde (craft/tsm_prices.py), fetched by
+  // the server; CraftProfit's last scan for items TSM has no price for, or if TSM's files stopped coming (its scan is over a
+  // day newer). Nothing over 30 days old. Wherever these show, the page must credit TradeSkillMaster with a link (its terms).
+  //   get(id)  {price, kind, time, min}: kind "tsm" (market value; min = lowest buyout now, or 0), "mv" / "min" (CraftProfit)
+  //   eu(id)   {price, rate, perDay, time}: EU-wide market value, share of auctions that sell, sold per day
+  function market(d) {
+    const t = d?.tsmPrices, c = d?.craftprofit, since = Date.now() / 1000 - 30 * 86400;
+    const fresh = t?.updated >= since, euFresh = t?.euUpdated >= since;
+    return {
+      updated: fresh ? t.updated : null, realm: t?.realm,
+      get(id) {
+        const a = fresh ? t.prices[id] : null, b = c?.prices?.[id], ok = b && b[3] >= since;
+        if (a && !(ok && b[3] > t.updated + 86400)) return { price: a[0], kind: "tsm", time: t.updated, min: a[1] };
+        return ok ? { price: b[0], kind: b[1], time: b[3], min: 0 } : null;
+      },
+      eu(id) { const a = euFresh ? t.eu[id] : null; return a ? { price: a[0], rate: a[1], perDay: a[2], time: t.euUpdated } : null; },
+    };
+  }
   // Hovering still shows Wowhead's tooltip: data-wowhead says which item, whatever the link's address is.
   // text: another text than the name; "" = the icon alone
   function link(id, { q, name: given, text, cls = "" } = {}) {
@@ -113,5 +131,5 @@ const Site = (() => {
   });
   input.addEventListener("blur", () => setTimeout(close, 150));
   box.addEventListener("mousedown", (e) => { const li = e.target.closest("[data-i]"); e.preventDefault(); if (li) open(found[+li.dataset.i]); });
-  return { ready, name, quality, sell, link, search, find, shortPlaces, loadOthers, placeUrl, esc, getPrivate };
+  return { ready, name, quality, sell, link, search, find, shortPlaces, loadOthers, placeUrl, esc, getPrivate, market };
 })();

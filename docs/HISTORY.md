@@ -898,3 +898,17 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Cooldowns: the last recorded craft + the cooldown's length. Fixes Mooncloth showing 11 February 2027: Tradebook sometimes
   saves a time 2^32 milliseconds (49.7 days) late; those are corrected too.
 - Tests: new `server/test_professions.py`; `server/test_flow.py` extended.
+
+## 2027-01-02: Auction House prices from TradeSkillMaster's public files instead of CraftProfit uploads
+- Lokiy's yes, including the new step in the scheduled job. `craft/tsm_prices.py` fetches TSM's free files for EU Normal Horde
+  and the whole EU by itself: no scan, no upload. 857 of the 1,057 recipe items that vendors don't sell have a price from
+  Lokiy's own Auction House (CraftProfit: 611). CraftProfit uploads still work, as a backup.
+- It runs at the end of `server/cron.sh`, asks at most once an hour and downloads only what changed. A failed or odd download
+  keeps the last good prices and doesn't hold up the job.
+- Crafting, item and loot pages use them through `Site.market()`. New there: how many of an item sell per day across the EU
+  and how many of its auctions sell. Run values count loot that sells in fewer than 1 in 10 auctions at its vendor price,
+  unless Lokiy sold one in the last 30 days (agreed with the LootTracker chat).
+- A typed price stays until its field is emptied; before, any newer upload replaced it.
+- TSM's terms ask for a credit with a link where prices show, and no bulk copies: still signed in only, never in a public file.
+- `craft/server.py` changed: it needs one restart of forever-craft. Until then the pages keep using CraftProfit's prices.
+- Tests: new `craft/test_tsm_prices.py`.

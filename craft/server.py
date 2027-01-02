@@ -9,7 +9,9 @@ Only listens on localhost; Caddy forwards /craft/api/* to it:
   POST /craft/api/tsm/upload     same password. Body = TradeSkillMaster.lua; its ledger rows are merged in.
   POST /craft/api/tsm/craftprofit  same password. Body = CraftProfit.lua; its auction prices (market value, else
                                  lowest buyout, each with its scan time) replace older ones (craftprofit.py). Nothing
-                                 else is kept from it; GET /craft/api/tsm returns them under "craftprofit".
+                                 else is kept from it; GET /craft/api/tsm returns them under "craftprofit". Only a
+                                 backup since 2027-01-02: TSM's public prices, fetched by tsm_prices.py (cron), come
+                                 first and are returned under "tsmPrices".
   POST /craft/api/tsm/tradebook  same password. Body = Tradebook.lua; the recipes each character has learned
                                  (tradebook.py) go to "known". GET /craft/api/tsm returns who knows which recipe (TSM
                                  and Tradebook together) under "known": {spell: [first names]}.
@@ -45,6 +47,7 @@ import craftprofit  # noqa: E402
 import recipes  # noqa: E402
 import tradebook  # noqa: E402
 import tsm  # noqa: E402
+import tsm_prices  # noqa: E402
 
 DATA = os.environ.get("FOREVER_CRAFT_DATA", "/home/lokiy/forever-craft-data")
 PORT = int(os.environ.get("FOREVER_CRAFT_PORT", "8768"))
@@ -316,7 +319,7 @@ def tsm_data(con):
     postings = [dict(r) for r in con.execute("SELECT name, item, qty, price, time FROM postings ORDER BY time DESC")]
     return {"ledger": ledger, "uploads": uploads, "characters": chars, "inventory": inventory, "crafts": crafts,
             "vendor": vendor, "postings": postings, "craftprofit": craftprofit_data(con), "known": known_data(con),
-            "tradebook": tradebook_data(con)}
+            "tradebook": tradebook_data(con), "tsmPrices": tsm_prices.for_site(os.path.join(DATA, "tsm-prices.json"))}
 
 
 def tradebook_data(con):

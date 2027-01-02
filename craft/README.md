@@ -52,7 +52,23 @@ characters' gold and TSM's recipe list. Each ledger row is stored once with the 
 so uploads from several computers combine without double counting. `GET /craft/api/tsm` returns it all for the
 page's TSM tab.
 
-## CraftProfit uploads (auction prices)
+## Auction House prices (TSM's public files)
+
+Since 2027-01-02 the server fetches them itself: `tsm_prices.py`, run by `server/cron.sh`, reads TradeSkillMaster's free
+public files (https://tradeskillmaster.com/public-data) for EU Normal Horde (market value, lowest buyout) and for the whole EU
+(market value, sale rate, sold per day) into `DATA/tsm-prices.json`. It asks at most once an hour and downloads only what
+changed (ETag). A download that fails or looks wrong (columns, item count, time, prices all several times up or down) changes
+nothing: the last good prices stay. What happened is one line in `~/forever-data/build.log`. By hand:
+`python3 craft/tsm_prices.py --now`. Tests: `test_tsm_prices.py`.
+
+TSM's terms: credit "Pricing data from TradeSkillMaster" with a link where the prices show; never republish them in bulk. So
+they go out only signed in (`GET /craft/api/tsm`, `tsmPrices`), and never into a file in the web root.
+
+`Site.market()` (`site/shared/site.js`) picks an item's price for the crafting, loot and item pages: TSM's market value; for an
+item TSM has none for, or when TSM's files are over a day older than a CraftProfit scan, CraftProfit's. Nothing over 30 days
+old. A price typed on the crafting page comes first until its field is emptied; uploads no longer replace a typed price.
+
+## CraftProfit uploads (auction prices, the backup)
 
 `POST /craft/api/tsm/craftprofit` with `CraftProfit.lua` from the same SavedVariables folder: the save file of the
 third-party addon CraftProfit (Vystery), whose AH scan sees every listing. `craftprofit.py` reads it as data and
@@ -62,8 +78,8 @@ values only in its depth scan), else the lowest buyout; each with its scan time.
 when it is at least as new (`cp_prices`); uploads are listed in `cp_uploads` and kept gzipped in `uploads/`.
 Its `learned` list isn't used: it also has recipes the character doesn't know (178 of Lokiy's 558 on 2026-12-22,
 against Tradebook's list). The shopping list and settings in the file are never stored or sent to the page.
-`GET /craft/api/tsm` returns the prices under `craftprofit`. The page puts them after vendor and your own prices and
-before TSM and Wowhead, labelled "AH <age>", and an upload sets a calculator price when it is newer (price history).
+`GET /craft/api/tsm` returns the prices under `craftprofit`. The pages use them where TSM's public
+files have no price (above), and an upload sets a saved calculator price when it is newer (price history).
 
 CraftProfit writes the file packed (base 36, `packed = 2`, see `craftprofit.py`). A CraftProfit update can change
 that: a newer `packed` version or more than 2% entries in an unknown form refuse the upload with a message, and
@@ -79,5 +95,5 @@ table by first name, together with TSM's `players`; `GET /craft/api/tsm` returns
 The file is kept gzipped in `uploads/tradebook-*`, where `collection/build.py` reads levels, recipes and cooldowns for
 the public `data.json`. A save file of another version than 5 is refused until the reader is updated.
 
-A code change to `server.py`, `tsm.py`, `craftprofit.py` or `tradebook.py` needs a restart: `sudo systemctl restart forever-craft`,
+A code change to `server.py`, `tsm.py`, `tsm_prices.py`, `craftprofit.py` or `tradebook.py` needs a restart: `sudo systemctl restart forever-craft`,
 or without sudo kill the service's main PID (it runs as lokiy with `Restart=always`, so systemd starts it again).
