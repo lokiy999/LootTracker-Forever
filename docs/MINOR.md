@@ -33,3 +33,6 @@
 
 ## 2026-12-30
 - Overview: "disenchanted into" no longer shows in New epics, until further notice (Lokiy). Recent drops and Who got what keep it.
+
+## 2027-01-02
+- forever-craft restarted (Lokiy's OK): the server itself now refuses CraftProfit and Tradebook files (410). Prices and TSM uploads checked.
