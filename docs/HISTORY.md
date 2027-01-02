@@ -938,6 +938,6 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Gone from the loot page: 11 "runs", 30s 91c, the medal under Crafting. No other instance, mob, item or drop changed. From /db:
   its medal, Lesser Eternal Essence and Golden Pearl (only ever seen there), and its rows on Zesty Clam Meat, Dream Dust and
   Widow Blade.
-- Checked the other 27 places by instance ID: all have boss fights, so none of them is PvP.
+- Checked the other 29 places by instance ID: all have boss fights, so none of them is PvP.
 - `server/test_flow.py`: loot there, which must not show up (fails without the fix). Old files in
   `~/forever-backups/pages-2027-01-02/`.
