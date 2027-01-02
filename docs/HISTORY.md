@@ -887,3 +887,14 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - `site/index.html` `loadShorts()`: the list loads with the page. Loaded on first use, it got stuck behind the Instances tab's
   many Wowhead requests (names and icons); a failed load is tried again on the next use.
 - Tested in a browser on the live data. Old page in `~/forever-backups/pages-2027-01-01/`.
+
+## 2027-01-02: The crafting page takes recipes, levels and cooldowns from LootTracker Forever
+- Lokiy has Tradebook switched off and said yes to using LootTracker Forever's data. The addon has saved each profession's
+  learned recipes and level since 0.6.0, and every craft; the page only used the count. `collection/build.py` now merges
+  them with TSM and the old Tradebook uploads: no known recipe disappears, the highest level counts. Nothing new in the addon.
+- Every approved upload is read, not only the newest, so a new recipe keeps the day it was first seen. Reading one takes
+  about a second, so each file's answer is kept in `~/forever-collection-data/addon-professions.json`.
+- Dixie is on the page: characters only the addon has are included.
+- Cooldowns: the last recorded craft + the cooldown's length. Fixes Mooncloth showing 11 February 2027: Tradebook sometimes
+  saves a time 2^32 milliseconds (49.7 days) late; those are corrected too.
+- Tests: new `server/test_professions.py`; `server/test_flow.py` extended.

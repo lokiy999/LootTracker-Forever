@@ -90,7 +90,8 @@ def collection_page(data):
     d = coll.build(tsm, os.path.join(data, "collection.json"), cache, os.path.join(data, "approved"), fetch=False)
     assert [(i["id"], i["name"]) for i in d["items"]] == [(1234, "Sword")], d["items"]  # bind on pickup: not listed
     (c,) = d["characters"]
-    (p,) = c["professions"]
+    p, cooking = sorted(c["professions"], key=lambda p: p["name"] != "First Aid")  # Cooking: only the addon has it
+    assert (cooking["level"], cooking["max"], [(r["spell"], r["name"]) for r in cooking["recipes"]]) == (10, 75, [(2538, "Charred Wolf Meat")]), cooking
     assert (d["uploads"], p["level"], p["max"]) == (1, 90, 150), (d["uploads"], p)
     assert [(r["spell"], r["name"], r["firstSeen"]) for r in p["recipes"]] == [
         (3275, "Linen Bandage", None), (7928, "Silk Bandage", None), (3277, "Wool Bandage", "2026-11-26")], p["recipes"]

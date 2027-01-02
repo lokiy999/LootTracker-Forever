@@ -1,7 +1,7 @@
 # collection/
 
 The page moved into forever.lokiy.dev/crafting/ (`site/crafting/index.html`) on 2026-12-22; /collection/ redirects there.
-`data.json` stays at /collection/data.json. Its characters carry `cooldowns` (profession cooldowns running at the newest Tradebook save).
+`data.json` stays at /collection/data.json. Its characters carry `cooldowns` (ready times: the last recorded craft + the cooldown, or the newest Tradebook save if later).
 
 Lokiy's WoW Forever collection data, for forever.lokiy.dev/crafting/, read
 from the game instead of a sheet (the V+ one, collection.lokiy.dev, syncs a Google Sheet; nothing is shared with it).
@@ -16,9 +16,13 @@ from the game instead of a sheet (the V+ one, collection.lokiy.dev, syncs a Goog
 
 ## What it shows
 
-- **Recipes**: every recipe Tradebook (`tradebook-*` uploads, `craft/tradebook.py`; the game's own list) or TSM's
-  `crafts` list (`players`; only what TSM can price) says a character knows, per profession, with the
-  character's profession levels (`playerProfessions`). TSM only learns a profession's recipes when its window is opened.
+- **Recipes**: every recipe LootTracker Forever (`collection.*.recipes` in every approved upload; the game's own list),
+  Tradebook (`tradebook-*` uploads, `craft/tradebook.py`; not used by Lokiy any more, old uploads still count) or TSM's
+  `crafts` list (`players`; only what TSM can price) says a character knows, per profession, with the highest level any of
+  them has. All three only learn a profession's recipes when its window is opened. The addon saves spell IDs: names come from
+  `craft/catalog.json`, and one without a name there is left out. Each upload is read once; what it says about professions is
+  kept in `~/forever-collection-data/addon-professions.json` (safe to delete: made again in about a minute).
+- **Cooldowns**: the last craft LootTracker Forever recorded + the recipe's cooldown. Crafts since the last upload aren't known.
 - **Blues & Epics**: bind-on-equip quality 3+ items (binding from Wowhead's tooltip; Lokiy, 2026-11-24) in bags, bank, mail and the auction house (TSM's `*Quantity` lists). Items no
   longer held stay listed (hidden unless "Include no longer held" is ticked). Worn blues and epics come from the addon.
 - **Missing recipes**: from the addon (0.6.0+): what the profession window lists as not learned, minus recipes TSM has

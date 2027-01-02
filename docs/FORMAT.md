@@ -58,7 +58,7 @@ collection = { ["Player-6949-00A39D60"] = {
   pets = { { species = 40, npc = 7385, name = "Cat", n = 2 } },           -- owned, one row per kind: C_PetJournal
   worn = { { slot = 1, id = 16900, q = 4 } },                             -- equipped: inventory slot 1-19, item, quality
   recipes = { ["First Aid"] = { skill = 80, max = 150, t = 1795361617,
-    known = { 3275 },                                                     -- recipe spell IDs
+    known = { 3275 },                                                     -- recipe spell IDs (the crafting page's known recipes)
     unknown = { { id = 3276, name = "Heavy Linen Bandage" } } } },        -- not learned yet
   transmog = { { cat = 1, name = "Head", have = 12, total = 300 } },      -- 0.6.1: appearances per category
 } }

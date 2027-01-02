@@ -1120,7 +1120,7 @@ function catalogView() {
         ${th("sell", "Sells for", true)}${th("profit", "Profit each", true)}</tr></thead>
       <tbody>${body || '<tr><td colspan="6" class="empty">No recipes match.</td></tr>'}</tbody></table></div>
     ${total > C.limit ? `<div class="toolbar"><button class="btn" data-act="catmore">Show all ${total}</button></div>` : ""}
-    <p class="note">A name beside a recipe is a character who knows it (from the Tradebook and TSM uploads); "Missing" is one
+    <p class="note">A name beside a recipe is a character who knows it (from the LootTracker Forever and TSM uploads); "Missing" is one
       ${C.char ? `${esc(C.char)} hasn't` : "none of your characters has"} learned. Amounts are the game's own (read ${esc(C.data.game || C.data.fetched || "?")}).
       ${T.data ? "" : "Sign in on Sales and prices to use your own and the Auction House's prices; until then they are Wowhead's averages. "}Prices,
       best first: vendor, your price (Prices, or type one in a recipe), CraftProfit's AH price (market value, else lowest
@@ -1288,7 +1288,7 @@ function planView() {
       <label class="small"><input type="checkbox" data-plan="untested"${P.untested ? " checked" : ""}> show recipes you haven't sold yet</label></div>
     ${dataAge(true)}
     <h2>Worth making: they sell, at a profit</h2>${sellTable}${loseNote}${tryTable}
-    <p class="note">From the ${knownBy().size} recipes your characters know (Tradebook and TSM uploads; a
+    <p class="note">From the ${knownBy().size} recipes your characters know (LootTracker Forever and TSM uploads; a
       new recipe counts once you open the profession window and upload again). Sold = your auction sales in the last
       ${SALE_DAYS} days; sell-through = sold ÷ (sold + expired + cancelled). Make now = sales for the chosen days − what's on
       the AH and in your bags, bank and mail (as of your last upload). Profit a day = profit each × sales a day. Prices as on Recipes.</p>`;
@@ -1370,7 +1370,7 @@ function overviewView() {
         const link = CRAFTS.includes(p.name) && p.recipes.length;
         return `<${link ? `button data-prof="${esc(p.name)}" data-who="${esc(first(c.name))}" title="Show these recipes"` : "div"} class="prof">
           <span class="top"><b>${esc(p.name)}</b><span class="lvl">${p.level ?? "?"}${p.max ? ` / ${p.max}` : ""}</span></span>${meter(p.level, p.max)}
-          <span class="small">${p.recipes.length ? `${p.recipes.length} recipe${p.recipes.length === 1 ? "" : "s"} known` : ["Herbalism", "Skinning"].includes(p.name) ? "gathering" : "open its window once in game, then upload"}</span></${link ? "button" : "div"}>`; }).join("")}</div>`;
+          <span class="small">${p.recipes.length ? `${p.recipes.length} recipe${p.recipes.length === 1 ? "" : "s"} known` : ["Herbalism", "Skinning", "Mining"].includes(p.name) ? "gathering" : "open its window once in game, then upload"}</span></${link ? "button" : "div"}>`; }).join("")}</div>`;
   }).join("");
   const recipes = chars().flatMap((c) => c.professions.flatMap((p) => p.recipes.map((r) => ({ ...r, prof: p.name, char: c.name }))));
   const recent = [...recipes.filter((r) => r.firstSeen).map((r) => ({ ...r, what: "recipe" })),
@@ -1386,11 +1386,11 @@ function overviewView() {
       <td>${x.what === "recipe" ? spellLink(x) : qItem(x)}</td><td class="small">${x.what === "recipe" ? `${esc(x.prof)} recipe` : x.what}</td>
       <td>${x.char ? who(x.char) : Object.keys(x.who || {}).map(who).join(", ")}</td><td class="num">${seenOn(x.firstSeen)}</td></tr>`),
       "Nothing new since tracking started. New recipes and items show here after the next upload.")}
-    <p class="note">Read from the game, not typed in: levels, recipes and cooldowns from the Tradebook and TradeSkillMaster
-      files, items from TradeSkillMaster, mounts, pets and transmog from LootTracker Forever. Open a profession's window once
-      after learning something, then upload. "First seen" is the upload something was first in.</p>`;
+    <p class="note">Read from the game, not typed in: levels and recipes from LootTracker Forever and TradeSkillMaster
+      (and older Tradebook files), cooldowns from your last recorded craft, items from TradeSkillMaster, mounts, pets and transmog
+      from LootTracker Forever. Open a profession's window once after learning something, then upload. "First seen" is the upload something was first in.</p>`;
 }
-// Recipes with a day or more of cooldown your characters know: running at the last Tradebook upload, or ready. All
+// Recipes with a day or more of cooldown your characters know: running after the last recorded craft, or ready. All
 // transmutes share one cooldown, so they are one line.
 function cooldownCard(now) {
   if (!C.data) return "";

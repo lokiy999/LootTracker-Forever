@@ -8,8 +8,12 @@ What it takes from each upload (read as data with server/luadata.py; nothing is 
   inventory   s@...@internalData@{bag,bank,mail,auction}Quantity: item -> count
   recipes     f@<Faction> - <realm>@internalData@crafts: each recipe's `players` says which characters know it
 
-Tradebook (craft/tradebook.py) gives each character's learned recipes and profession levels from the game's own list, and
-the profession cooldowns running at its newest save. TSM only lists recipes it can price, so it has fewer.
+Recipes, levels and cooldowns are put together from three sources, and a recipe once seen stays:
+  - LootTracker Forever (every approved upload): per profession the learned recipes and the level, as of the last time its
+    window was open; and every craft, so a cooldown ends at the last craft + its length (craft/catalog.json).
+  - Tradebook (craft/tradebook.py), which Lokiy no longer uses (2027-01-02): its uploads still count.
+  - TSM, which only lists recipes it can price, so it has fewer.
+The highest level counts. What a LootTracker file says is kept in addon-professions.json next to the item cache.
 
 Every upload is read oldest first, so "first seen" is the first upload a recipe or item was in. What a character
 already had in its first upload (or a profession's first appearance) has no date: it was there before tracking.
@@ -43,6 +47,9 @@ UPLOADS = os.path.join(HOME, "forever-craft-data", "uploads")
 OUT = "/var/www/forever/collection/data.json"
 CACHE = os.path.join(HOME, "forever-collection-data", "items.json")
 APPROVED = os.path.join(HOME, "forever-data", "approved")
+CATALOG = os.path.join(HERE, "..", "craft", "catalog.json")
+READ_FORM = 1  # of what read_profession_file() returns: raise it when that changes, so the kept answers are made again
+WRAP = 2 ** 32 / 1000  # seconds: the game's clock in milliseconds starts over, and Tradebook then saves a time this much late
 WOWHEAD = "https://nether.wowhead.com/forever/tooltip/item/{}"
 MAX_FETCH = 400  # per run; the rest next run
 
@@ -50,6 +57,7 @@ CHAR_KEY = re.compile(r"^s@(?P<name>.+) - (?P<faction>[^-@]+) - (?P<realm>[^@]+)
 CRAFTS_KEY = re.compile(r"^f@(?P<faction>[^@]+) - (?P<realm>[^@]+)@internalData@crafts$")
 FILE_TIME = re.compile(r"(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(\d{2})")
 PLACES = {"bag", "bank", "mail", "auction"}
+SECONDARY = {"Cooking", "First Aid", "Fishing"}
 
 
 def item_id(s):
@@ -124,6 +132,96 @@ def read_tradebook(path):
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt", encoding="utf-8", errors="replace") as f:
         return tradebook.read(f.read())
+
+
+def read_profession_file(path):
+    """What one LootTracker Forever upload says about professions: {character ID: {"name", "realm", "class", "faction",
+    "seen": its last event, "lists": {profession: [read, skill, max, [known spells]]}, "made": {spell: last craft}}}"""
+    with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
+        db = Parser(f.read()).parse_file().get("LootTrackerForeverDB")
+    if not isinstance(db, dict) or db.get("via"):  # Wowhead's addon and combat logs have none of this
+        return {}
+    chars, snaps = (db.get(k) if isinstance(db.get(k), dict) else {} for k in ("chars", "collection"))
+    out = {}
+
+    def row(guid):
+        c = chars.get(guid) if isinstance(chars.get(guid), dict) else db if guid == db.get("guid") else {}
+        return out.setdefault(guid, {"name": c.get("player"), "realm": realm_of(c.get("realm") or "", guid), "class": c.get("class"),
+                                     "faction": c.get("faction"), "seen": 0, "lists": {}, "made": {}})
+
+    for guid, s in snaps.items():
+        recipes = s.get("recipes") if isinstance(s, dict) else None
+        for prof, r in (recipes.items() if isinstance(recipes, dict) else ()):
+            if isinstance(r, dict) and isinstance(r.get("t"), int):
+                row(guid)["lists"][prof] = [r["t"], r.get("skill"), r.get("max"), [x for x in as_list(r.get("known")) if isinstance(x, int)]]
+    for e in as_list(db.get("events")):
+        if not isinstance(e, dict) or not isinstance(e.get("t"), int) or not isinstance(e.get("id"), str):
+            continue
+        c = row(e["id"].rsplit(":", 1)[0])
+        c["seen"] = max(c["seen"], e["t"])
+        if e.get("type") == "made" and isinstance(e.get("spell"), int):
+            spell = str(e["spell"])
+            c["made"][spell] = max(c["made"].get(spell, 0), e["t"])
+    return {g: c for g, c in out.items() if c["name"]}
+
+
+def read_professions(approved, kept_path):
+    """{first name: {"realm", "class", "faction", "seen", "lists": [(read, profession, skill, max, spells)], "made"}} over every
+    approved LootTracker Forever upload. Uploads never change and reading one takes a second, so each file's answer is kept."""
+    kept = load_json(kept_path, {})
+    files = kept.get("files", {}) if kept.get("form") == READ_FORM else {}
+    now, new = {}, False
+    for who in sorted(os.listdir(approved)) if os.path.isdir(approved) else []:
+        folder = os.path.join(approved, who)
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if not name.endswith(".lua.gz"):
+                continue
+            key = f"{who}/{name}"
+            if key not in files:
+                new = True
+                try:
+                    files[key] = read_profession_file(os.path.join(folder, name))
+                except Exception as e:  # noqa: BLE001  one bad file shouldn't stop the page; tried again next time
+                    print(f"{key}: {e}", file=sys.stderr)
+                    continue
+            now[key] = files[key]
+    if new:
+        write_json(kept_path, {"form": READ_FORM, "files": now})
+    out = {}
+    for chars in now.values():
+        for c in chars.values():
+            o = out.setdefault(c["name"], {"realm": c["realm"], "class": None, "faction": None, "seen": 0, "lists": {}, "made": {}})
+            o["class"], o["faction"], o["seen"] = c["class"] or o["class"], c["faction"] or o["faction"], max(o["seen"], c["seen"])
+            for prof, (t, skill, top, spells) in c["lists"].items():
+                o["lists"][(t, prof)] = (t, prof, skill, top, spells)
+            for spell, t in c["made"].items():
+                o["made"][int(spell)] = max(o["made"].get(int(spell), 0), t)
+    for o in out.values():
+        o["lists"] = sorted(o["lists"].values(), key=lambda x: x[:2])
+    return out
+
+
+def seconds(text):
+    """A cooldown as catalog.json writes it ("3.96 days", "23 hours") in seconds, or None"""
+    m = re.match(r"^([\d.]+) (minute|hour|day)s?$", text or "")
+    return float(m.group(1)) * {"minute": 60, "hour": 3600, "day": 86400}[m.group(2)] if m else None
+
+
+def cooldowns_of(book, made, catalog):
+    """[{spell, name, ready}]: what was running at the newest Tradebook save, and every craft with a cooldown in the
+    LootTracker Forever uploads (last craft + how long it lasts). Per spell the later one."""
+    out = {}
+    for cd in book["cooldowns"] if book else []:
+        ready = cd["ready"]
+        if ready - book["saved"] > WRAP / 2:  # no cooldown lasts that long
+            ready = int(ready - WRAP)
+        out[cd["spell"]] = {**cd, "ready": ready}
+    for spell, t in sorted(made.items()):
+        r = catalog.get(spell) or {}
+        lasts = seconds(r.get("cooldown"))
+        if lasts and t + lasts > (out.get(spell) or {"ready": 0})["ready"]:
+            out[spell] = {"spell": spell, "name": r["name"], "ready": int(t + lasts)}
+    return list(out.values())
 
 
 def first_seen(sightings):
@@ -323,15 +421,26 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
         except Exception as e:  # noqa: BLE001  one bad file shouldn't stop the page
             print(f"{os.path.basename(path)}: {e}", file=sys.stderr)
 
+    catalog = {r["spell"]: r for r in load_json(CATALOG, {"recipes": []})["recipes"]}
+    tracked = read_professions(approved, os.path.join(os.path.dirname(cache_path), "addon-professions.json"))
     for name in set(books) - {n for n, _ in history}:  # a character no TSM file has: Tradebook alone
         c = books[name][min(books[name])]
         history[(name, "")] = {c["saved"]: {"name": name, "realm": "", "faction": c["faction"], "class": c["class"],
                                             "saved": c["saved"], "professions": {}, "items": {}, "recipes": {}}}
+    # LootTracker Forever knows first names only ("Lokiy"; TSM and Tradebook write "Lokiy Volaurin")
+    firsts = [n.split(" ")[0] for n, _ in history]
+    for name, a in tracked.items():
+        if name not in firsts and a["lists"]:  # a character only the addon has
+            history[(name, a["realm"])] = {a["seen"]: {"name": name, "realm": a["realm"], "faction": a["faction"], "class": a["class"],
+                                                       "saved": a["seen"], "professions": {}, "items": {}, "recipes": {}}}
     characters, items, tsm_known = [], {}, {}
     for key in sorted(history):
         snaps = [history[key][t] for t in sorted(history[key])]
         first, last = snaps[0], snaps[-1]
-        # what each upload shows, per profession: TSM's list, then Tradebook's (the same character by name)
+        who = key[0].split(" ")[0]
+        mine = tracked.get(who) if firsts.count(who) < 2 else None  # two characters called that: whose it is isn't known
+        # what each upload shows, per profession: TSM's list, then Tradebook's (the same character by name) and the
+        # addon's. Those two both have everything learned, so to first_seen() they are one source
         sightings, known = [], {}
         for s in snaps:
             by_prof = {}
@@ -342,9 +451,16 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
         book = books.pop(key[0], {})
         for t, c in sorted(book.items()):
             for prof, p in c["professions"].items():
-                sightings.append((t, "Tradebook", prof, [r["spell"] for r in p["recipes"]]))
+                sightings.append((t, "full list", prof, [r["spell"] for r in p["recipes"]]))
                 for r in p["recipes"]:
                     known[r["spell"]] = {**r, "profession": prof, "name": r["name"] or (known.get(r["spell"]) or {}).get("name", "")}
+        for t, prof, _, _, spells in mine["lists"] if mine else []:
+            # the addon saves spell IDs only. One without a name isn't a recipe (Herbalism has one of its own)
+            spells = [sp for sp in spells if sp in catalog or sp in known]
+            sightings.append((t, "full list", prof, spells))
+            for sp in spells:
+                known.setdefault(sp, {"spell": sp, "name": (catalog.get(sp) or {}).get("name", ""), "profession": prof,
+                                      "item": (catalog.get(sp) or {}).get("item")})
         rec_seen = first_seen(sightings)
         newest = book[max(book)] if book else None
         profs = {}
@@ -354,7 +470,11 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
             row = profs.setdefault(name, {"name": name, "level": None, "max": None, "secondary": p["secondary"], "recipes": []})
             if (p["level"] or 0) >= (row["level"] or 0):  # skill only goes up: the higher one is the newer one
                 row["level"], row["max"] = p["level"], p["max"]
-        tsm_known.setdefault(key[0], set()).update(known)
+        for _, name, skill, top, _ in mine["lists"] if mine else []:  # read when its window was last open, so it can be behind
+            row = profs.setdefault(name, {"name": name, "level": None, "max": None, "secondary": name in SECONDARY, "recipes": []})
+            if (skill or 0) >= (row["level"] or 0):
+                row["level"], row["max"] = skill, top
+        tsm_known.setdefault(who, set()).update(known)
         for sp, r in sorted(known.items(), key=lambda kv: kv[1]["name"]):
             prof = profs.setdefault(r["profession"], {"name": r["profession"], "level": None, "max": None,
                                                       "secondary": False, "recipes": []})
@@ -370,8 +490,9 @@ def build(uploads=UPLOADS, out=OUT, cache_path=CACHE, approved=APPROVED, fetch=T
         for i, places in last["items"].items():
             items[i]["who"][who] = places
         characters.append({"name": who, "realm": key[1], "faction": last["faction"], "class": last["class"],
-                           "saved": last["saved"], "cooldowns": newest["cooldowns"] if newest else [],
-                           "cooldownsRead": newest["saved"] if newest else None, "trackedSince": day(first["saved"]),
+                           "saved": last["saved"], "cooldowns": cooldowns_of(newest, mine["made"] if mine else {}, catalog),
+                           "cooldownsRead": max(newest["saved"] if newest else 0, mine["seen"] if mine else 0) or None,
+                           "trackedSince": day(first["saved"]),
                            "professions": sorted(profs.values(), key=lambda p: (p["secondary"], p["name"]))})
 
     snaps, addon_files = read_addon(approved)
