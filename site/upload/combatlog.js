@@ -6,7 +6,7 @@
   "use strict";
   // "11/28/2026 22:44:26.6541  UNIT_DIED,..." (local time, no time zone)
   const LINE = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})(?:\.\d+)?\s+([A-Z_]+),(.*)$/;
-  const BATTLEGROUNDS = new Set([30, 489, 529]); // Alterac Valley, Warsong Gulch, Arathi Basin: the site leaves them out
+  const BATTLEGROUNDS = new Set([30, 489, 529, 2997]); // Alterac Valley, Warsong Gulch, Arathi Basin, Darkspear Islands: the site leaves them out
   const MAX_DEATHS = 100000;
   const MAX_NAME = 100;
 

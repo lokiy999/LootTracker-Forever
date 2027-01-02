@@ -928,3 +928,16 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Lokiy's yes, knowing what it costs: new dungeon and raid runs count only looted mobs (so since 29 November, the last log).
 - Only the upload page changed. The six approved logs and their kill counts stay, and so does all the code (`combatlog.js`,
   `validate.py`, `match_deaths`). To bring it back: the page before this commit.
+
+## 2027-01-02: Darkspear Islands is a battleground
+- Lokiy: off the instance list, "because it's a PvP and not dungeon". It was listed because battlegrounds are left out by
+  instance ID and `BATTLEGROUNDS` had only the three old ones. Forever's own is 2997: groups of 15, no bosses, and a "Medal
+  awarded for fighting in Darkspear Islands" (274895).
+- `server/build_site.py` `BATTLEGROUNDS` and `site/upload/combatlog.js` have it now. The uploads keep everything. No tab of
+  its own: no mob or chest there gave an item.
+- Gone from the loot page: 11 "runs", 30s 91c, the medal under Crafting. No other instance, mob, item or drop changed. From /db:
+  its medal, Lesser Eternal Essence and Golden Pearl (only ever seen there), and its rows on Zesty Clam Meat, Dream Dust and
+  Widow Blade.
+- Checked the other 27 places by instance ID: all have boss fights, so none of them is PvP.
+- `server/test_flow.py`: loot there, which must not show up (fails without the fix). Old files in
+  `~/forever-backups/pages-2027-01-02/`.

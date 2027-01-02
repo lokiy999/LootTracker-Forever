@@ -48,10 +48,10 @@ GREEN_ONLY = {10940, 11083, 11137, 11176, 16204,  # Strange, Soul, Vision, Dream
               10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203}  # Magic ... Eternal Essence
 CRYSTAL = 20725
 QUEST_LINES = {"Quest Item", "This Item Begins a Quest"}  # in an item's Wowhead tooltip
-# Battlegrounds by instance ID: Alterac Valley, Warsong Gulch, Arathi Basin. Left out of the site (Lokiy, 2026-11-22:
+# Battlegrounds by instance ID: Alterac Valley, Warsong Gulch, Arathi Basin and Forever's own Darkspear Islands. Left out of the site (Lokiy, 2026-11-22:
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
-BATTLEGROUNDS = {30, 489, 529}
+BATTLEGROUNDS = {30, 489, 529, 2997}
 # Combat log deaths (TODO 8) matched to the addon's records: an addon kill of the same mob within KILL_MATCH seconds,
 # or a looted corpse with no kill event up to LOOT_MATCH seconds after the death, is the same mob
 KILL_MATCH = 10

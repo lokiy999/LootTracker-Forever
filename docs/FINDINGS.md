@@ -46,7 +46,7 @@ in git: they hold other players' names).
 - **`LOOT_READY` fires twice** per window (363 for 179 corpses and objects).
 - **Battlegrounds** (2026-11-22 upload): kills are hidden like in dungeons, loot is only a little copper
   (`src = "other"`), and Marks of Honor come as `You create:` lines, so the addon saves them as `made`. The site leaves
-  battlegrounds out (`BATTLEGROUNDS` in `server/build_site.py`).
+  battlegrounds out, also Darkspear Islands (2997) since 2027-01-02 (`BATTLEGROUNDS` in `server/build_site.py`).
 
 ## Decisions
 
