@@ -941,3 +941,14 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
 - Checked the other 29 places by instance ID: all have boss fights, so none of them is PvP.
 - `server/test_flow.py`: loot there, which must not show up (fails without the fix). Old files in
   `~/forever-backups/pages-2027-01-02/`.
+
+## 2027-01-02: Darkspear Islands' loot stays
+- The entry above took too much: Lokiy only asked for the instance list. `BATTLEGROUND_LOOT = {2997}` in
+  `server/build_site.py`: loot there counts again, as in an open-world place (no instance, no runs, no run value). Widow
+  Blade, Golden Pearl, Lesser Eternal Essence, Dream Dust and Zesty Clam Meat are back in the drop feed and /db, with the
+  same counts as before. Still gone: the 11 "runs" and the medal (274895). /db shows it as a zone (`/db/place/`).
+- It's 8 loot lines, all other players'; most look like clams opened or items disenchanted.
+- **Found:** Alterac Valley has real loot since the 2026-12-14 uploads: 1,228 loot lines, 65 items, 20 mobs the uploader
+  looted. Still left out with the other battlegrounds; that was decided on 2026-11-22, when none had loot. Lokiy's rule
+  then: a Battlegrounds tab if they have loot. Asked (TODO 8.9).
+- `server/test_flow.py`: a drop there counts and isn't in an instance; one in Warsong Gulch stays out.

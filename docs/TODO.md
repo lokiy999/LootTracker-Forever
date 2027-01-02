@@ -142,3 +142,4 @@ Steps:
 - [x] 8.8 **(Lokiy)** Try 0.7.3: disenchant an item and click a different bag item during the cast, `/reload`, upload.
       The disenchant must name the first item. 2026-12-30: works. Two disenchants, another item clicked during a cast;
       both named the right item (Titanosaur Scale Pendant, Dinofrill Casque), no errors.
+- [ ] 8.9 **(Lokiy)** A Battlegrounds tab? Alterac Valley has loot since 2026-12-14, left out so far (HISTORY 2027-01-02).

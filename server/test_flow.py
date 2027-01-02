@@ -355,6 +355,8 @@ def main():
             f'{{ id = "Player-1-Crafter:61", t = {NOW + 80}, zone = "Warsong Gulch", inst = "Warsong Gulch", instId = 489, diff = "", type = "kill", hidden = 1, grp = 9 }},',
             f'{{ id = "Player-1-Crafter:62", t = {NOW + 81}, zone = "Warsong Gulch", inst = "Warsong Gulch", instId = 489, diff = "", type = "loot", src = "other", g = "BG1", copper = 37, items = {{ }} }},',
             f'{{ id = "Player-1-Crafter:69", t = {NOW + 81}, zone = "Darkspear Islands", inst = "Darkspear Islands", instId = 2997, diff = "", type = "loot", src = "other", g = "BG9", copper = 37, items = {{ }} }},',
+            f'{{ id = "Player-1-Crafter:70", t = {NOW + 10}, zone = "Darkspear Islands", inst = "Darkspear Islands", instId = 2997, diff = "", type = "got", item = 14148, count = 1, who = "Someone" }},',
+            f'{{ id = "Player-1-Crafter:71", t = {NOW + 10}, zone = "Warsong Gulch", inst = "Warsong Gulch", instId = 489, diff = "", type = "got", item = 14148, count = 1, who = "Someone Else" }},',
             f'{{ id = "Player-1-Crafter:63", t = {NOW + 82}, zone = "Warsong Gulch", inst = "Warsong Gulch", instId = 489, diff = "", type = "made", item = 20558, count = 3, spell = 984 }},',
         ])
         crafter = crafter.replace(b'["events"] = { ', b'["events"] = { ' + more.encode() + b' ')
@@ -414,6 +416,8 @@ def main():
         assert "Logger-Realm 1" not in {p["name"] for p in d["players"]}  # deaths aren't a player's kills
         dm = next(i for i in d["instances"] if i["name"] == "Deadmines")
         assert dm["bossKills"] == 5 and dm["corpses"] == 0, dm
+        # loot in Darkspear Islands counts like an open-world place's; in the other battlegrounds it's left out
+        assert [(g["id"], g["who"], g["inst"]) for g in d["recent"] if g["place"] in ("Darkspear Islands", "Warsong Gulch")] == [(14148, "Someone", False)], d["recent"]
         assert not {"Warsong Gulch", "Darkspear Islands"} & ({i["name"] for i in d["instances"]} | {z["name"] for z in d["zones"]}), d["instances"]
         g = {(x["skill"], json.dumps(x["source"], sort_keys=True)): x for x in d["gathering"]}
         herb = g[("Herbalism", '{"id": 1617, "kind": "object"}')]

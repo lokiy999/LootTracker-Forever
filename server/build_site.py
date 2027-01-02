@@ -52,6 +52,9 @@ QUEST_LINES = {"Quest Item", "This Item Begins a Quest"}  # in an item's Wowhead
 # a tab of their own only if they have loot). Their kills are players, their only loot a little copper, and the Marks
 # of Honor arrive as "You create:", so the addon saves them as crafting.
 BATTLEGROUNDS = {30, 489, 529, 2997}
+# What was looted in these still counts, as in an open-world place: no instance, no runs (Lokiy asked only for Darkspear
+# Islands to go from the instance list, 2027-01-02)
+BATTLEGROUND_LOOT = {2997}
 # Combat log deaths (TODO 8) matched to the addon's records: an addon kill of the same mob within KILL_MATCH seconds,
 # or a looted corpse with no kill event up to LOOT_MATCH seconds after the death, is the same mob
 KILL_MATCH = 10
@@ -136,7 +139,10 @@ def events(info=None):
             db = Parser(f.read()).parse_file()["LootTrackerForeverDB"]
         for e in as_list(db.get("events")):
             if e.get("instId") in BATTLEGROUNDS:
-                continue
+                if e["instId"] not in BATTLEGROUND_LOOT or e["type"] not in ("loot", "got", "won"):
+                    continue
+                for f in ("inst", "instId", "diff"):
+                    e.pop(f, None)
             guid = e["id"].rsplit(":", 1)[0]
             if db.get("via") == "combatlog":  # its event ids are the mobs' GUIDs: the uploader is the file's character
                 guid = db.get("guid")
