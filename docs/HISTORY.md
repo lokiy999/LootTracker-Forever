@@ -918,3 +918,8 @@ Lokiy: "all alchemy recipes in there so that I can calculate which recipes will 
   the crafting service refuses it too. Nothing was deleted: old uploads, recipes, dates and prices stay in use.
 - CraftProfit was the backup for prices: if TradeSkillMaster's files ever stop, the last good prices stay (up to 30 days).
 - The reading code stays in git, switched off (`RETIRED` in `craft/server.py`). Tests: new `craft/test_retired.py`.
+
+## 2027-01-02: No more Wowhead Looter uploads
+- Lokiy doesn't need them. Measured first: a build without the three approved files gives the same loot.json, and Lokiy's is the
+  only upload code. The page and `validate.py` refuse them with a message; nothing was deleted, the converter stays in git.
+- Combat logs stay for now: they are the only source for dungeon mobs nobody looted (1,884 deaths, five dungeons).

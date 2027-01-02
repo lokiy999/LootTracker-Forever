@@ -93,7 +93,6 @@
     <h2 class="next">Loot, for everyone with a code</h2>
     <table><thead><tr><th>File</th><th>Gives</th><th>Newest here</th></tr></thead><tbody>
       <tr><td><b>LootTrackerForever.lua</b></td><td>loot, kills, runs, mounts and pets, known recipes and levels<div class="small">Open a profession's window once after learning something.</div></td><td id="age-loot">–</td></tr>
-      <tr><td><b>+Wowhead_Looter.lua</b></td><td>loot only, with less detail</td><td></td></tr>
       <tr><td><b>WoWCombatLog….txt</b></td><td>which mobs died in dungeons</td><td></td></tr></tbody></table>
     <h2 class="next">Crafting, for Lokiy only</h2>
     <table><thead><tr><th>File</th><th>Gives</th><th>Last upload <a href="#" id="ages-show" title="Asks for the admin password">show</a></th></tr></thead><tbody>
@@ -143,7 +142,7 @@
     { re: /^TradebookDB\s*=/m, label: "Tradebook", bad: "No longer needed: recipes and levels come from your LootTracker Forever file." },
     { re: /^LootTrackerForeverDB\s*=/m, label: "LootTracker Forever: loot", loot: true },
     { re: /^LootTrackerDB\s*=/m, label: "Vanilla+ LootTracker", bad: "This is the Vanilla+ LootTracker's file. Upload that one on lokiy.dev/loot/upload." },
-    { re: /^wl[A-Za-z]\w*\s*=/m, label: "Wowhead Looter: loot", loot: true },
+    { re: /^wl[A-Za-z]\w*\s*=/m, label: "Wowhead Looter", bad: "No longer needed: your LootTracker Forever file has all of this. Upload that one instead." },
   ];
   const LOG = { label: "Combat log: mob deaths", loot: true, log: true };
   let list = [], busy = false;  // { file, kind, state: "" | "wait" | "ok" | "bad", say, summary }

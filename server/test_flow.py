@@ -184,7 +184,19 @@ def empty_realm(data):
 def main():
     data = tempfile.mkdtemp(prefix="forever-test-")
     empty_realm(data)
-    env = dict(os.environ, LOOT_UPLOAD_DATA=data, LOOT_UPLOAD_PORT=str(PORT), LOOT_UPLOAD_PER_HOUR="100")
+    env = dict(os.environ, LOOT_UPLOAD_DATA=data, LOOT_UPLOAD_PORT=str(PORT), LOOT_UPLOAD_PER_HOUR="100",
+               FOREVER_OLD_UPLOADS="1")  # Wowhead Looter files: still tested, though the site refuses them
+    # As on the site: a Wowhead Looter file is refused with a message, our own addon's file isn't
+    plain = {k: v for k, v in os.environ.items() if k != "FOREVER_OLD_UPLOADS"}
+    for name, body, says in (("wowhead", wowhead(), "no longer needed"), ("own", save(), None)):
+        path = os.path.join(data, name + ".lua")
+        with open(path, "wb") as f:
+            f.write(body)
+        r = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "validate.py"), path, path + ".converted"],
+                                      capture_output=True, check=True, env=plain).stdout)
+        assert r["ok"] == (says is None) and (says or "") in r.get("error", ""), (name, r)
+        assert not os.path.exists(path + ".converted")
+        os.remove(path)
     srv = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=env, stderr=subprocess.DEVNULL)
     try:
         for _ in range(50):

@@ -6,7 +6,7 @@
 
 server.py runs this in its own process with a time and memory limit. The file is read as Lua *data* (luadata.py, never
 run) and must be exactly the table in docs/FORMAT.md: game "forever", format 1. A V+ LootTracker.lua is refused.
-A Wowhead Looter file is converted first (convert_wowhead.py) and the result, written to [converted out], gets the same
+A Wowhead Looter file is refused since 2027-01-02 (TAKE_WOWHEAD); before, it was converted first (convert_wowhead.py) and the result, written to [converted out], gets the same
 checks; {"converted": true} then says to keep that file instead of the upload.
 """
 import json
@@ -22,6 +22,9 @@ from convert_wowhead import NotForever, convert, is_wowhead, realm_of, to_lua  #
 from looks import unpack  # noqa: E402
 from luadata import Parser, as_list  # noqa: E402
 
+# The site no longer takes Wowhead Looter files (Lokiy, 2027-01-02): LootTracker Forever has all they held. Those approved
+# before stay in use. FOREVER_OLD_UPLOADS=1 takes them again (the tests do)
+TAKE_WOWHEAD = os.environ.get("FOREVER_OLD_UPLOADS") == "1"
 MEMORY_LIMIT = 1024 * 1024 * 1024  # bytes of address space for this process
 CPU_LIMIT = 60                      # seconds
 MAX_DEPTH = 10
@@ -173,6 +176,7 @@ def summarize(text, converted_out=None):
     need("LootTrackerDB" not in top, "This is the Vanilla+ LootTracker's file. Upload that one on lokiy.dev/loot/upload.")
     via_wowhead = is_wowhead(top)
     if via_wowhead:
+        need(TAKE_WOWHEAD, "Wowhead Looter files are no longer needed. Upload LootTrackerForever.lua instead.")
         db = wowhead(top)
     else:
         need(list(top) == ["LootTrackerForeverDB"], "This isn't a LootTracker Forever save file (it must hold only LootTrackerForeverDB).")

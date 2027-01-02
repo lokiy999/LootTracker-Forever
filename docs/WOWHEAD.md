@@ -1,5 +1,8 @@
 # Wowhead Looter uploads
 
+**Not taken any more since 2027-01-02** (Lokiy): the page and `validate.py` refuse them, LootTracker Forever has all they held.
+Files approved before stay in use. `FOREVER_OLD_UPLOADS=1` in the upload service's environment takes them again.
+
 `server/convert_wowhead.py` turns a `+Wowhead_Looter.lua` into the same file our addon saves, so a player who only runs
 Wowhead's addon can upload on the same page. Same upload code, checks and review; `validate.py` calls it. The file is
 read as Lua data and never run. The original stays in `~/forever-data/wowhead-raw/<player>/`, and only the converted
